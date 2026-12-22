@@ -205,8 +205,21 @@
     return fmtDateToday() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
   function normDate(v) {
-    if (!v) return '';
-    return String(v).trim().replace(/\//g, '-').slice(0, 10);
+    if (v === null || v === undefined || v === '') return '';
+    // 若仍收到 Google Sheets 日期序號（例如 46376），自動轉成 YYYY-MM-DD
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      const ms = Math.round((v - 25569) * 86400 * 1000);
+      const d = new Date(ms);
+      if (!isNaN(d.getTime())) {
+        return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+      }
+    }
+    const s = String(v).trim().split(/\s+/)[0].replace(/\//g, '-');
+    const parts = s.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      return parts[0] + '-' + parts[1].padStart(2, '0') + '-' + parts[2].padStart(2, '0');
+    }
+    return s.slice(0, 10);
   }
   function numVal(v) {
     if (typeof v === 'number') return isNaN(v) ? 0 : v;
@@ -225,7 +238,7 @@
       'Targets!A2:G500',
     ];
     const qs = ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&');
-    const json = await sheetsFetch('/values:batchGet?' + qs + '&valueRenderOption=UNFORMATTED_VALUE');
+    const json = await sheetsFetch('/values:batchGet?' + qs + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
     const vr = json.valueRanges || [];
     const getRows = function (idx) { return (vr[idx] && vr[idx].values) || []; };
     return {
