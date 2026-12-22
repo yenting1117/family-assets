@@ -76,10 +76,21 @@
     const gate = document.getElementById('pwaAuthGate');
     if (!gate) return;
     const cfg = getCfg();
+    const hasCfg = Boolean(cfg.clientId && cfg.sheetId);
     const cEl = document.getElementById('pwaClientId');
     const sEl = document.getElementById('pwaSheetId');
     if (cEl && !cEl.value) cEl.value = cfg.clientId;
     if (sEl && !sEl.value) sEl.value = cfg.sheetId;
+
+    // 已經設定過 Client ID 與試算表 ID 時，預設收折進階設定，只留乾淨一顆續期按鈕
+    const cfgDetails = document.getElementById('pwaCfgDetails');
+    if (cfgDetails) cfgDetails.open = !hasCfg;
+    const signInBtn = document.getElementById('pwaSignInBtn');
+    const savedEmail = localStorage.getItem(LS_EMAIL) || '';
+    if (signInBtn) {
+      signInBtn.textContent = (hasCfg && savedEmail) ? ('一鍵重新連線（' + savedEmail + '）') : '使用 Google 帳號登入';
+    }
+
     const errEl = document.getElementById('pwaAuthErr');
     if (errEl) {
       errEl.textContent = errMsg || '';
@@ -141,10 +152,13 @@
       return Promise.reject(new Error('尚未設定 Client ID 或試算表 ID'));
     }
     initTokenClient(cfg.clientId);
+    const savedEmail = (localStorage.getItem(LS_EMAIL) || '').trim();
+    const reqOpts = { prompt: promptMode !== undefined ? promptMode : '' };
+    if (savedEmail) reqOpts.hint = savedEmail;
     return new Promise(function (resolve, reject) {
       pendingAuthResolve = resolve;
       pendingAuthReject = reject;
-      tokenClient.requestAccessToken({ prompt: promptMode || '' });
+      tokenClient.requestAccessToken(reqOpts);
     });
   }
 
@@ -155,10 +169,12 @@
       showAuthGate('請填入完整的 OAuth Client ID 與試算表網址（或試算表 ID）');
       return;
     }
+    const isFirstTime = !localStorage.getItem(LS_EMAIL) || localStorage.getItem(LS_CLIENT_ID) !== cVal;
     localStorage.setItem(LS_CLIENT_ID, cVal);
     localStorage.setItem(LS_SHEET_ID, sVal);
     try {
-      await requestAccessToken('consent');
+      // 首次設定顯示完整授權畫面；之後續期用 prompt='' 免重勾權限！
+      await requestAccessToken(isFirstTime ? 'consent' : '');
       hideAuthGate();
       if (typeof window.loadData === 'function') window.loadData();
     } catch (err) {
