@@ -37,9 +37,15 @@
     return null;
   }
 
+  function updateAuthBtnLabel(isSignedIn) {
+    const btn = document.getElementById('btnPwaAuth');
+    if (btn) btn.textContent = isSignedIn ? '帳號' : '登入';
+  }
+
   function saveToken(token, expiresInSec) {
     localStorage.setItem(LS_TOKEN, token);
     localStorage.setItem(LS_TOKEN_EXP, String(Date.now() + (Number(expiresInSec) || 3500) * 1000));
+    updateAuthBtnLabel(true);
   }
 
   window.pwaSignOut = function () {
@@ -51,6 +57,7 @@
     localStorage.removeItem(LS_TOKEN_EXP);
     localStorage.removeItem(LS_EMAIL);
     localStorage.removeItem('fa_cached_dashboard');
+    updateAuthBtnLabel(false);
     showAuthGate('已登出 Google 帳號');
   };
 
@@ -553,6 +560,7 @@
 
   async function apiGetDashboard() {
     const raw = await readAllSheets();
+    updateAuthBtnLabel(true);
     return computeDashboard(raw);
   }
 

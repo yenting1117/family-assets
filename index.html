@@ -514,7 +514,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-dot">F</div>
+        <img class="brand-dot" src="./icon.jpg" alt="Icon" style="object-fit:cover;display:block;padding:0;" />
         <div>
           <h1 id="appTitle">家庭資產總覽</h1>
           <div class="brand-sub" id="lastRefreshed">更新時間：--</div>
@@ -538,7 +538,7 @@
       <button class="nav-tab" data-tab="holdings" onclick="switchTab('holdings')">持股與銀行對帳</button>
       <button class="nav-tab" data-tab="calendar" onclick="switchTab('calendar')">損益與投資月曆</button>
       <button class="nav-tab" data-tab="transactions" onclick="switchTab('transactions')">交易紀錄</button>
-      <button class="nav-tab" data-tab="rebalance" onclick="switchTab('rebalance')">再平衡助手</button>
+      <button class="nav-tab" data-tab="rebalance" onclick="switchTab('rebalance')">再平衡</button>
     </div>
 
     <!-- TAB 1: OVERVIEW -->
@@ -674,7 +674,7 @@
       <div class="card" style="margin-bottom:16px;">
         <div class="card-head" style="margin-bottom:10px;align-items:flex-start;flex-wrap:nowrap;">
           <div style="min-width:0;">
-            <h2 class="card-title" id="rebHeaderTitle">再平衡助手</h2>
+            <h2 class="card-title" id="rebHeaderTitle">再平衡</h2>
             <div id="rebHeaderSub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
           </div>
           <div class="reb-menu-wrap" id="rebMenuWrap">
@@ -741,8 +741,9 @@
       <div class="card">
         <div class="card-head">
           <h2 class="card-title">交易與資金紀錄</h2>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;">
             <button class="btn btn-sm" id="btnRebuildSnap" onclick="openRebuildModal()">↺ 回溯重算快照</button>
+            <select id="txMonthFilter" onchange="setTxMonth(this.value)" style="font-size:12px;padding:5px 8px;"></select>
             <select id="txTypeFilter" onchange="renderTransactions()" style="font-size:12px;padding:5px 8px;">
             <option value="ALL">全部類型</option>
             <option value="BUY">買進</option>
@@ -1109,6 +1110,7 @@
     let holdingFilter = 'MERGE'; // 'MERGE' | 'ALL_BROKER' | '<accountId>'
     let holdingSort = localStorage.getItem('fa_holdingSort') || 'mv_desc';
     let cashSort = localStorage.getItem('fa_cashSort') || 'sheet';
+    let selectedTxMonth = 'LATEST'; // 'LATEST' | 'ALL' | 'YYYYMM'
     let rebMode = 'full';
     let selectedRebGroup = '__ALL_GROUPS__'; // '__ALL_GROUPS__' | '' | '<groupName>'
     let editL3Rows = { TW: [], US: [], UK: [] };
@@ -1647,8 +1649,14 @@
 
       function fmtAxisNum(val) {
         const a = Math.abs(val);
-        if (a >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-        if (a >= 1000) return (val / 1000).toFixed(0) + 'k';
+        const sign = val < 0 ? '-' : '';
+        if (displayCurrency === 'TWD') {
+          if (a >= 100000000) return sign + (a / 100000000).toFixed(1).replace(/\.0$/, '') + '億';
+          if (a >= 10000) return sign + (a >= 1000000 ? Math.round(a / 10000) : (a / 10000).toFixed(1).replace(/\.0$/, '')) + '萬';
+          return val.toLocaleString('en-US');
+        }
+        if (a >= 1000000) return sign + (a / 1000000).toFixed(1) + 'M';
+        if (a >= 1000) return sign + (a / 1000).toFixed(0) + 'k';
         return val;
       }
 
@@ -2424,7 +2432,7 @@
       const titleSuffix = hasGroups
         ? (selectedRebGroup === '__ALL_GROUPS__' ? '（全部群組加總）' : ' · ' + selectedRebGroup)
         : '';
-      document.getElementById('rebHeaderTitle').textContent = '再平衡助手 — ' + memberName(selectedMember) + titleSuffix;
+      document.getElementById('rebHeaderTitle').textContent = '再平衡 — ' + memberName(selectedMember) + titleSuffix;
 
       const newCashTwd = rebMode === 'newcash' ? Math.max(0, Number(document.getElementById('rebNewCashInput').value) || 0) : 0;
       const usdTwd = (APP_DATA.fx && APP_DATA.fx.USDTWD && APP_DATA.fx.USDTWD.price) || 32.5;
@@ -3186,6 +3194,12 @@
     }
 
     function shortNum(v) {
+      if (displayCurrency === 'TWD') {
+        if (v >= 100000000) return (v / 100000000).toFixed(1).replace(/\.0$/, '') + '億';
+        if (v >= 1000000) return Math.round(v / 10000) + '萬';
+        if (v >= 10000) return (v / 10000).toFixed(1).replace(/\.0$/, '') + '萬';
+        return Math.round(v).toLocaleString('en-US');
+      }
       if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
       if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
       return v.toFixed(0);
@@ -3230,16 +3244,49 @@
       document.getElementById('calDetailBody').innerHTML = html;
     }
 
+    function setTxMonth(val) {
+      selectedTxMonth = val;
+      renderTransactions();
+    }
+
     function renderTransactions() {
       const filter = document.getElementById('txTypeFilter').value;
       const canEdit = APP_DATA.user && APP_DATA.user.canEdit;
       const accMap = {};
       APP_DATA.accounts.forEach(function (a) { accMap[a.id] = a.name; });
 
-      const list = (APP_DATA.transactions || []).filter(function (t) {
-        const matchM = selectedMember === 'ALL' || t.memberId === selectedMember || t.toMemberId === selectedMember;
+      const memberTxs = (APP_DATA.transactions || []).filter(function (t) {
+        return selectedMember === 'ALL' || t.memberId === selectedMember || t.toMemberId === selectedMember;
+      });
+
+      // 動態收集現有月份（YYYYMM，由新到舊排序）
+      const monthSet = {};
+      memberTxs.forEach(function (t) {
+        if (t.date && t.date.length >= 7) {
+          const ym = t.date.slice(0, 4) + t.date.slice(5, 7);
+          monthSet[ym] = true;
+        }
+      });
+      const monthsDesc = Object.keys(monthSet).sort(function (a, b) { return b.localeCompare(a); });
+
+      if (selectedTxMonth === 'LATEST' || (selectedTxMonth !== 'ALL' && monthsDesc.indexOf(selectedTxMonth) === -1)) {
+        selectedTxMonth = monthsDesc.length ? monthsDesc[0] : 'ALL';
+      }
+
+      const mSel = document.getElementById('txMonthFilter');
+      if (mSel) {
+        mSel.innerHTML = monthsDesc.map(function (ym) {
+          return '<option value="' + ym + '">' + ym + '</option>';
+        }).join('') + '<option value="ALL">全部月份</option>';
+        mSel.value = selectedTxMonth;
+      }
+
+      const list = memberTxs.filter(function (t) {
         const matchT = filter === 'ALL' || t.type === filter;
-        return matchM && matchT;
+        if (!matchT) return false;
+        if (selectedTxMonth === 'ALL') return true;
+        const ym = (t.date && t.date.length >= 7) ? (t.date.slice(0, 4) + t.date.slice(5, 7)) : '';
+        return ym === selectedTxMonth;
       });
 
       const body = document.getElementById('txBody');
