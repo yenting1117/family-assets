@@ -678,7 +678,7 @@
 
     <div class="nav-tabs">
       <button class="nav-tab active" data-tab="overview" onclick="switchTab('overview')">總覽與細節</button>
-      <button class="nav-tab" data-tab="holdings" onclick="switchTab('holdings')">持股與銀行對帳</button>
+      <button class="nav-tab" data-tab="holdings" onclick="switchTab('holdings')">持股與現金帳戶</button>
       <button class="nav-tab" data-tab="calendar" onclick="switchTab('calendar')">損益與投資月曆</button>
       <button class="nav-tab" data-tab="transactions" onclick="switchTab('transactions')">交易紀錄</button>
       <button class="nav-tab" data-tab="rebalance" onclick="switchTab('rebalance')">再平衡</button>
@@ -723,12 +723,22 @@
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-head">
-          <h2 class="card-title">累計損益走勢（底層：已實現 ＋ 上層：未實現）</h2>
-          <span id="pnlTrendSummary" style="font-size:12px;color:var(--muted);"></span>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">投資組合總市值 vs. 投資成本</h2>
+            <span id="investCostSummary" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+          <div class="chart-box"><canvas id="chartInvestCost"></canvas></div>
         </div>
-        <div class="chart-box"><canvas id="chartPnlTrend"></canvas></div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">累計損益走勢（底層：已實現 ＋ 上層：未實現）</h2>
+            <span id="pnlTrendSummary" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+          <div class="chart-box"><canvas id="chartPnlTrend"></canvas></div>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -754,7 +764,7 @@
     <section id="tab-holdings" class="hidden">
       <div class="card" style="margin-bottom:16px;">
         <div class="card-head" style="margin-bottom:10px;gap:6px;">
-          <h2 class="card-title" style="white-space:nowrap;">股票持股明細</h2>
+          <h2 class="card-title" style="white-space:nowrap;">持股明細</h2>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;">
             <select id="brokerFilterSelect" onchange="setHoldingFilter(this.value)" style="font-size:12px;padding:5px 8px;max-width:170px;"></select>
             <select id="holdingSortSelect" onchange="setHoldingSort(this.value)" style="font-size:12px;padding:5px 8px;">
@@ -776,7 +786,7 @@
       <div class="card">
         <div class="card-head" style="margin-bottom:10px;gap:6px;">
           <div>
-            <h2 class="card-title">現金帳戶與網銀對帳</h2>
+            <h2 class="card-title">現金帳戶</h2>
             <div style="font-size:11px;color:var(--muted);margin-top:2px;">網銀預估餘額 ＝ 可用餘額 ＋ 待交割款 (T+1 / T+2)</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;">
@@ -1900,6 +1910,90 @@
           interaction: { mode: 'index', intersect: false },
           scales: cleanScales,
           plugins: { legend: cleanLegend }
+        }
+      });
+
+      // 2a. Portfolio Market Value vs Investment Cost (純投資部位：莫蘭迪鼠尾草綠漸層 + 極細霧白成本虛線)
+      const investMvArr = sliced.map(function (x) {
+        const mv = (Number(x.stockTwTwd) || 0) + (Number(x.stockUsInTwd) || 0) + (Number(x.stockUkInTwd) || 0);
+        return Number(conv(mv).toFixed(2));
+      });
+      const investCostArr = sliced.map(function (x) {
+        const mv = (Number(x.stockTwTwd) || 0) + (Number(x.stockUsInTwd) || 0) + (Number(x.stockUkInTwd) || 0);
+        if (mv <= 0) return 0;
+        const u = (x.unrealizedPnlTwd !== undefined && x.unrealizedPnlTwd !== null)
+          ? (Number(x.unrealizedPnlTwd) || 0)
+          : (x.totalAssetsTwd - x.principalTwd - (x.realizedPnlTwd || 0));
+        return Number(conv(Math.max(0, mv - u)).toFixed(2));
+      });
+
+      const curInvMv = Number(s.totalInvestTwd) || 0;
+      const curInvUnreal = Number(s.unrealizedPnlTwd) || 0;
+      const curInvCost = Math.max(0, curInvMv - curInvUnreal);
+      const curInvPct = curInvCost > 0 ? (curInvUnreal / curInvCost) * 100 : 0;
+      document.getElementById('investCostSummary').textContent =
+        '市值 ' + fmtMoney(curInvMv) + ' / 成本 ' + fmtMoney(curInvCost) + '（' + fmtPct(curInvPct) + '）';
+
+      destroyChart('investCost');
+      const invCtx = document.getElementById('chartInvestCost').getContext('2d');
+      charts.investCost = new Chart(invCtx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: '投資組合總市值',
+              data: investMvArr,
+              borderColor: '#7c9a8e',
+              backgroundColor: makeVertGradient(invCtx, 'rgba(124, 154, 142, 0.24)', 'rgba(124, 154, 142, 0.00)'),
+              fill: true,
+              tension: 0.35,
+              pointRadius: 0,
+              pointHoverRadius: 5,
+              pointHoverBackgroundColor: '#7c9a8e',
+              borderWidth: 2.2
+            },
+            {
+              label: '投資成本',
+              data: investCostArr,
+              borderColor: 'rgba(255, 255, 255, 0.36)',
+              borderDash: [5, 5],
+              fill: false,
+              tension: 0.1,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              borderWidth: 1.4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: cleanScales,
+          plugins: {
+            legend: cleanLegend,
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  const i = ctx.dataIndex;
+                  const prefix = displayCurrency === 'USD' ? 'US$' : 'NT$';
+                  const d = displayCurrency === 'USD' ? 2 : 0;
+                  const fmtAbs = function (v) { return prefix + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+                  if (ctx.datasetIndex === 0) return '投資組合總市值：' + fmtAbs(investMvArr[i]);
+                  const mv = investMvArr[i];
+                  const cost = investCostArr[i];
+                  const diff = mv - cost;
+                  const pct = cost > 0 ? (diff / cost) * 100 : 0;
+                  const sign = diff > 0 ? '+' : (diff < 0 ? '-' : '');
+                  return [
+                    '投資成本：' + fmtAbs(cost),
+                    '未實現損益：' + sign + fmtAbs(diff) + ' (' + (pct > 0 ? '+' : '') + pct.toFixed(1) + '%)'
+                  ];
+                }
+              }
+            }
+          }
         }
       });
 
