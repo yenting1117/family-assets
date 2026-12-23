@@ -698,7 +698,15 @@
   // ---- Expose google.script.run compatible bridge ----
   const handlers = {
     getDashboardData: apiGetDashboard,
-    triggerManualRefresh: apiGetDashboard, // Google Sheets 內建 GOOGLEFINANCE 即時計算，單趟 batchGet 即最新！
+    triggerManualRefresh: function () {
+      // GitHub Pages PWA：點「↻ 更新」直接整頁強制抓最新畫面 + 重新讀取 Google Sheets 最新股價與資料
+      try {
+        window.location.replace(window.location.pathname + '?v=' + Date.now());
+      } catch (e) {
+        window.location.reload();
+      }
+      return new Promise(function () {});
+    },
     addTransaction: apiAddTransaction,
     deleteTransaction: apiDeleteTransaction,
     addAccount: apiAddAccount,
