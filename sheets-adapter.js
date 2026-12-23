@@ -58,7 +58,7 @@
     localStorage.removeItem(LS_EMAIL);
     localStorage.removeItem('fa_cached_dashboard');
     updateAuthBtnLabel(false);
-    showAuthGate('已登出 Google 帳號');
+    showAuthGate('已登出 Google 帳號', false);
   };
 
   window.pwaOpenSettings = function () {
@@ -70,7 +70,7 @@
     showAuthGate('');
   };
 
-  function showAuthGate(errMsg) {
+  function showAuthGate(msg, isError) {
     const mask = document.getElementById('loadingMask');
     if (mask) mask.classList.add('hidden');
     const gate = document.getElementById('pwaAuthGate');
@@ -82,19 +82,36 @@
     if (cEl && !cEl.value) cEl.value = cfg.clientId;
     if (sEl && !sEl.value) sEl.value = cfg.sheetId;
 
-    // 已經設定過 Client ID 與試算表 ID 時，預設收折進階設定，只留乾淨一顆續期按鈕
-    const cfgDetails = document.getElementById('pwaCfgDetails');
-    if (cfgDetails) cfgDetails.open = !hasCfg;
-    const signInBtn = document.getElementById('pwaSignInBtn');
     const savedEmail = localStorage.getItem(LS_EMAIL) || '';
+    const isReconnect = hasCfg && Boolean(savedEmail);
+
+    // 首次設定時：連線設定展開並排在按鈕上方；已設定過時：收折並放在按鈕下方
+    const cfgDetails = document.getElementById('pwaCfgDetails');
+    const signInBtn = document.getElementById('pwaSignInBtn');
+    const signInBtnText = document.getElementById('pwaSignInBtnText');
+    if (cfgDetails) {
+      cfgDetails.open = !hasCfg;
+      cfgDetails.style.order = hasCfg ? '4' : '2';
+    }
     if (signInBtn) {
-      signInBtn.textContent = (hasCfg && savedEmail) ? ('一鍵重新連線（' + savedEmail + '）') : '使用 Google 帳號登入';
+      signInBtn.style.order = '3';
+    }
+    if (signInBtnText) {
+      signInBtnText.textContent = isReconnect ? '重新連線 Google' : '使用 Google 帳號登入';
+    }
+
+    const accRow = document.getElementById('pwaAccountRow');
+    const accEmail = document.getElementById('pwaAccountEmail');
+    if (accRow && accEmail) {
+      accEmail.textContent = savedEmail;
+      accRow.classList.toggle('hidden', !isReconnect);
     }
 
     const errEl = document.getElementById('pwaAuthErr');
     if (errEl) {
-      errEl.textContent = errMsg || '';
-      errEl.classList.toggle('hidden', !errMsg);
+      errEl.textContent = msg || '';
+      errEl.classList.toggle('hidden', !msg);
+      errEl.classList.toggle('is-error', Boolean(isError));
     }
     gate.classList.remove('hidden');
   }
@@ -148,7 +165,7 @@
   function requestAccessToken(promptMode) {
     const cfg = getCfg();
     if (!cfg.clientId || !cfg.sheetId) {
-      showAuthGate('請先填入 Google OAuth Client ID 與 Google Sheets 網址（或 ID）');
+      showAuthGate('請先填入 Google OAuth Client ID 與 Google Sheets 網址（或 ID）', true);
       return Promise.reject(new Error('尚未設定 Client ID 或試算表 ID'));
     }
     initTokenClient(cfg.clientId);
@@ -166,7 +183,7 @@
     const cVal = (document.getElementById('pwaClientId').value || '').trim();
     const sVal = extractSheetId(document.getElementById('pwaSheetId').value || '');
     if (!cVal || !sVal) {
-      showAuthGate('請填入完整的 OAuth Client ID 與試算表網址（或試算表 ID）');
+      showAuthGate('請填入完整的 OAuth Client ID 與試算表網址（或試算表 ID）', true);
       return;
     }
     const isFirstTime = !localStorage.getItem(LS_EMAIL) || localStorage.getItem(LS_CLIENT_ID) !== cVal;
@@ -178,7 +195,7 @@
       hideAuthGate();
       if (typeof window.loadData === 'function') window.loadData();
     } catch (err) {
-      showAuthGate('登入失敗：' + (err.message || err));
+      showAuthGate('登入失敗：' + (err.message || err), true);
     }
   };
 
@@ -190,7 +207,7 @@
       showAuthGate('');
       throw new Error('NEED_LOGIN');
     }
-    showAuthGate('登入效期已過，請點下方「使用 Google 登入」繼續');
+    showAuthGate('登入效期已過，請點下方重新連線以繼續同步資料', false);
     throw new Error('NEED_LOGIN');
   }
 
@@ -205,7 +222,7 @@
     }));
     if (res.status === 401) {
       localStorage.removeItem(LS_TOKEN);
-      showAuthGate('Google 登入已逾期，請重新點選「使用 Google 登入」');
+      showAuthGate('Google 登入效期已過，請點下方重新連線', false);
       throw new Error('NEED_LOGIN');
     }
     if (res.status === 403) {

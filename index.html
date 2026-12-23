@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="家庭資產" />
@@ -193,8 +193,8 @@
     .member-popover {
       display: none;
       position: fixed;
-      left: 10px;
-      bottom: 62px;
+      left: 12px;
+      bottom: calc(58px + max(20px, env(safe-area-inset-bottom, 0px)));
       z-index: 55;
       min-width: 170px;
       background: var(--surface-elevated);
@@ -415,8 +415,8 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .hidden { display: none !important; }
     @media (max-width: 820px) {
-      body { padding-bottom: 132px; }
-      .topbar { padding: 6px 12px 8px; }
+      body { padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px)); }
+      .topbar { padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; }
       .topbar-inner { flex-direction: column; align-items: stretch; gap: 5px; }
       .brand { justify-content: flex-end; width: 100%; gap: 0; }
       .brand-dot, .brand h1 { display: none !important; }
@@ -450,20 +450,21 @@
         grid-template-columns: 1.25fr repeat(5, 1fr);
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
         background: rgba(24, 24, 24, 0.96); backdrop-filter: blur(12px);
-        border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-        gap: 2px;
+        border-top: 1px solid var(--border);
+        padding: 9px 12px max(20px, env(safe-area-inset-bottom, 20px));
+        gap: 4px;
       }
       .bnav-btn {
-        background: none; border: none; color: var(--muted); font-size: 11px; font-weight: 600;
-        padding: 7px 2px; cursor: pointer; display: flex; align-items: center; justify-content: center;
-        border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600;
+        padding: 10px 2px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        border-radius: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
       .bnav-btn.bnav-member {
         background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
-        font-weight: 700; padding: 7px 4px;
+        font-weight: 700; padding: 10px 5px;
       }
       .bnav-btn.active { color: var(--primary); background: var(--primary-soft); }
-      .fab { bottom: 68px; right: 14px; padding: 11px 16px; font-size: 13px; }
+      .fab { bottom: calc(64px + max(20px, env(safe-area-inset-bottom, 0px))); right: 14px; padding: 11px 16px; font-size: 13px; }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .card { padding: 12px; border-radius: 12px; }
       .kpi-value { font-size: 17px; }
@@ -480,31 +481,162 @@
 </head>
 <body>
 
-  <div id="pwaAuthGate" class="hidden" style="position:fixed;inset:0;z-index:95;background:#121212;display:flex;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:100%;max-width:420px;background:#1e1e1e;border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:26px 22px;box-shadow:0 20px 50px rgba(0,0,0,0.6);">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-        <img src="./icon.jpg" alt="Icon" style="width:48px;height:48px;border-radius:12px;object-fit:cover;" />
+  <style>
+    #pwaAuthGate .pwa-card {
+      width: 100%;
+      max-width: 390px;
+      background: #1c1c1e;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 20px;
+      padding: 26px 24px 20px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    #pwaAuthGate .pwa-body {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #pwaAuthGate .pwa-notice {
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.72);
+    }
+    #pwaAuthGate .pwa-notice.is-error {
+      background: rgba(248,113,113,0.1);
+      border-color: rgba(248,113,113,0.26);
+      color: #fca5a5;
+    }
+    #pwaAuthGate .pwa-account-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      font-size: 12.5px;
+    }
+    #pwaAuthGate .pwa-connect-btn {
+      width: 100%;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: 1px solid rgba(148,178,255,0.26);
+      background: linear-gradient(135deg, #2b3a67 0%, #1e2a4a 100%);
+      color: rgba(255,255,255,0.94);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    #pwaAuthGate .pwa-connect-btn:hover {
+      background: linear-gradient(135deg, #33457a 0%, #243359 100%);
+      border-color: rgba(148,178,255,0.42);
+    }
+    #pwaAuthGate .pwa-connect-btn:active {
+      transform: scale(0.99);
+    }
+    #pwaAuthGate details summary {
+      font-size: 12px;
+      color: rgba(255,255,255,0.5);
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 0;
+    }
+    #pwaAuthGate details summary::-webkit-details-marker { display: none; }
+    #pwaAuthGate details summary::before {
+      content: '▸';
+      font-size: 10px;
+      transition: transform 0.15s ease;
+      display: inline-block;
+    }
+    #pwaAuthGate details[open] summary::before {
+      transform: rotate(90deg);
+    }
+    #pwaAuthGate details[open] summary {
+      margin-bottom: 10px;
+      color: rgba(255,255,255,0.72);
+    }
+    #pwaAuthGate .pwa-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255,255,255,0.07);
+    }
+    #pwaAuthGate .pwa-link-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 2px;
+      font-size: 12.5px;
+      color: rgba(255,255,255,0.52);
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    #pwaAuthGate .pwa-link-btn:hover {
+      color: rgba(255,255,255,0.88);
+    }
+    #pwaAuthGate .pwa-link-btn.is-danger {
+      color: rgba(248,113,113,0.72);
+    }
+    #pwaAuthGate .pwa-link-btn.is-danger:hover {
+      color: #f87171;
+    }
+  </style>
+  <div id="pwaAuthGate" class="hidden" style="position:fixed;inset:0;z-index:95;background:rgba(12,12,14,0.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;">
+    <div class="pwa-card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <img src="./icon.jpg" alt="Icon" style="width:44px;height:44px;border-radius:11px;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,0.4);" />
         <div>
-          <h2 style="margin:0;font-size:18px;color:rgba(255,255,255,0.9);">家庭資產總覽</h2>
-          <div style="font-size:12px;color:rgba(255,255,255,0.55);margin-top:2px;">資料直連您的 Google Sheets，本機不洩漏</div>
+          <h2 style="margin:0;font-size:17px;font-weight:600;color:rgba(255,255,255,0.92);letter-spacing:0.01em;">家庭資產總覽</h2>
+          <div style="font-size:12px;color:rgba(255,255,255,0.5);margin-top:3px;">資料直連您的 Google Sheets，僅存於本裝置</div>
         </div>
       </div>
-      <div id="pwaAuthErr" class="hidden" style="padding:10px 12px;border-radius:10px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.3);color:#fecaca;font-size:12px;margin-bottom:12px;"></div>
-      <details id="pwaCfgDetails" open style="margin-bottom:14px;">
-        <summary style="font-size:12px;color:rgba(255,255,255,0.6);cursor:pointer;margin-bottom:10px;user-select:none;">連線設定（Client ID / 試算表 ID）</summary>
-        <div class="form-field" style="margin-bottom:10px;">
-          <label>Google OAuth Client ID（僅存在本裝置）</label>
-          <input type="text" id="pwaClientId" placeholder="xxxx.apps.googleusercontent.com" />
+      <div class="pwa-body">
+        <div id="pwaAuthErr" class="pwa-notice hidden" style="order:1;"></div>
+        <div id="pwaAccountRow" class="pwa-account-row hidden" style="order:2;">
+          <span style="color:rgba(255,255,255,0.5);">已連結帳號</span>
+          <span id="pwaAccountEmail" style="color:rgba(255,255,255,0.88);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
         </div>
-        <div class="form-field">
-          <label>Google Sheets 網址或試算表 ID（僅存在本裝置）</label>
-          <input type="text" id="pwaSheetId" placeholder="貼上 docs.google.com/spreadsheets/d/... 網址" />
-        </div>
-      </details>
-      <button type="button" id="pwaSignInBtn" class="btn btn-primary" style="width:100%;padding:11px;font-size:14px;border-radius:12px;" onclick="pwaSignInClick()">使用 Google 帳號登入</button>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
-        <button type="button" class="btn btn-sm" onclick="document.getElementById('pwaAuthGate').classList.add('hidden')">暫時關閉</button>
-        <button type="button" class="btn btn-sm btn-danger-outline" onclick="pwaSignOut()">登出並清除本機快取</button>
+        <button type="button" id="pwaSignInBtn" class="pwa-connect-btn" style="order:3;" onclick="pwaSignInClick()">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;">
+            <path fill="currentColor" d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.24-.92 2.29-1.97 3v2.49h3.18c1.86-1.71 2.93-4.23 2.93-7.21 0-.41-.04-.81-.23-1.2z"/>
+            <path fill="currentColor" opacity="0.85" d="M12.17 21c2.66 0 4.89-.88 6.52-2.39l-3.18-2.49c-.88.59-2.01.94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.36v2.56C4.98 18.78 8.31 21 12.17 21z"/>
+            <path fill="currentColor" opacity="0.7" d="M6.65 13c-.2-.59-.31-1.22-.31-1.88s.11-1.29.31-1.88V6.68H3.36A9.85 9.85 0 0 0 2.3 11.12c0 1.59.38 3.09 1.06 4.44L6.65 13z"/>
+            <path fill="currentColor" opacity="0.9" d="M12.17 5.18c1.45 0 2.75.5 3.77 1.48l2.83-2.83C17.05 2.23 14.82 1.25 12.17 1.25 8.31 1.25 4.98 3.47 3.36 6.68l3.29 2.56c.78-2.33 2.95-4.06 5.52-4.06z"/>
+          </svg>
+          <span id="pwaSignInBtnText">使用 Google 帳號登入</span>
+        </button>
+        <details id="pwaCfgDetails" open style="order:4;">
+          <summary>連線設定（Client ID / 試算表 ID）</summary>
+          <div class="form-field" style="margin-bottom:10px;">
+            <label>Google OAuth Client ID（僅存在本裝置）</label>
+            <input type="text" id="pwaClientId" placeholder="xxxx.apps.googleusercontent.com" />
+          </div>
+          <div class="form-field" style="margin-bottom:0;">
+            <label>Google Sheets 網址或試算表 ID（僅存在本裝置）</label>
+            <input type="text" id="pwaSheetId" placeholder="貼上 docs.google.com/spreadsheets/d/... 網址" />
+          </div>
+        </details>
+      </div>
+      <div class="pwa-footer">
+        <button type="button" class="pwa-link-btn" onclick="document.getElementById('pwaAuthGate').classList.add('hidden')">暫時關閉</button>
+        <button type="button" class="pwa-link-btn is-danger" onclick="pwaSignOut()">登出並清除快取</button>
       </div>
     </div>
   </div>
@@ -1832,14 +1964,14 @@
         }
       });
 
-      // 3. Allocation Donut (莫蘭迪溫潤風 + 圓環中央顯示投資占比)
+      // 3. Allocation Solid Pie (莫蘭迪溫潤風實心圓餅圖 + 扇形內百分比標示)
       const allocData = [
-        { label: '台幣現金', val: s.cashTwd, color: '#52525b' },
-        { label: '美金現金', val: s.cashUsdInTwd, color: '#71717a' },
-        { label: '日圓現金', val: s.cashJpyInTwd || 0, color: '#a1a1aa' },
-        { label: '台股', val: s.stockTwTwd, color: '#7c9a8e' },
-        { label: '美股', val: s.stockUsInTwd, color: '#6e8ca8' },
-        { label: '英股', val: s.stockUkInTwd, color: '#c6a785' },
+        { label: '台幣現金', val: s.cashTwd, color: '#4b5563' },
+        { label: '美金現金', val: s.cashUsdInTwd, color: '#7c7287' },
+        { label: '日圓現金', val: s.cashJpyInTwd || 0, color: '#9ca3af' },
+        { label: '台股', val: s.stockTwTwd, color: '#6f9687' },
+        { label: '美股', val: s.stockUsInTwd, color: '#5f84a8' },
+        { label: '英股', val: s.stockUkInTwd, color: '#c6a47e' },
       ].filter(function (x) { return x.val > 0; });
 
       const tot = s.totalAssetsTwd || 1;
@@ -1847,30 +1979,37 @@
       document.getElementById('allocSummaryText').textContent =
         '現金 ' + ((s.totalCashTwd / tot) * 100).toFixed(1) + '% / 投資 ' + investRatioPct;
 
-      const donutCenterPlugin = {
-        id: 'donutCenterText',
-        afterDraw: function (chart) {
+      const pieSliceLabelsPlugin = {
+        id: 'pieSliceLabels',
+        afterDatasetsDraw: function (chart) {
           const meta = chart.getDatasetMeta(0);
           if (!meta || !meta.data || !meta.data.length) return;
-          const x = meta.data[0].x;
-          const y = meta.data[0].y;
           const ctx = chart.ctx;
           ctx.save();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
           ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif';
-          ctx.fillText('投資占比', x, y - 10);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.87)';
-          ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif';
-          ctx.fillText(investRatioPct, x, y + 10);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+          ctx.shadowBlur = 4;
+          meta.data.forEach(function (arc, idx) {
+            const item = allocData[idx];
+            if (!item) return;
+            const pct = (item.val / tot) * 100;
+            if (pct < 6) return;
+            const midAngle = (arc.startAngle + arc.endAngle) / 2;
+            const r = arc.outerRadius * 0.64;
+            const tx = arc.x + Math.cos(midAngle) * r;
+            const ty = arc.y + Math.sin(midAngle) * r;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.fillText(pct.toFixed(1) + '%', tx, ty);
+          });
           ctx.restore();
         }
       };
 
       destroyChart('alloc');
       charts.alloc = new Chart(document.getElementById('chartAllocation'), {
-        type: 'doughnut',
+        type: 'pie',
         data: {
           labels: allocData.map(function (x) { return x.label + ' ' + ((x.val / tot) * 100).toFixed(1) + '%'; }),
           datasets: [{
@@ -1881,17 +2020,26 @@
             hoverOffset: 6
           }]
         },
-        plugins: [donutCenterPlugin],
+        plugins: [pieSliceLabelsPlugin],
         options: {
           responsive: true, maintainAspectRatio: false,
-          cutout: '68%',
           plugins: {
             legend: {
               position: 'right',
               labels: {
                 usePointStyle: true, pointStyle: 'circle',
-                boxWidth: 8, boxHeight: 8, padding: 12,
-                color: 'rgba(255, 255, 255, 0.72)', font: { size: 11 }
+                boxWidth: 9, boxHeight: 9, padding: 12,
+                color: 'rgba(255, 255, 255, 0.78)', font: { size: 12 }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  const item = allocData[ctx.dataIndex];
+                  if (!item) return '';
+                  const pct = ((item.val / tot) * 100).toFixed(1);
+                  return ' ' + item.label + '：' + fmtMoney(item.val) + '（' + pct + '%）';
+                }
               }
             }
           }
