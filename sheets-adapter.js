@@ -639,6 +639,28 @@
     return apiGetDashboard();
   }
 
+  async function apiUpdateTransaction(p) {
+    if (!p || !p.id) throw new Error('缺少交易編號 (TxID)');
+    const colA = await sheetsFetch('/values/' + encodeURIComponent('Transactions!A2:A5000'));
+    const rows = colA.values || [];
+    const idx = rows.findIndex(function (r) { return String(r[0]) === String(p.id); });
+    if (idx < 0) throw new Error('找不到該筆交易紀錄（可能已被刪除）');
+    const rowNum = idx + 2;
+    const dateStr = p.date || fmtDateToday();
+    const row = [
+      String(p.id), dateStr, p.settlementDate || dateStr, p.memberId || '', p.type || 'BUY',
+      p.accountId || '', p.cashAccountId || '', p.toMemberId || '', p.toAccountId || '',
+      String(p.symbol || '').trim().toUpperCase(), String(p.market || '').trim().toUpperCase(),
+      p.assetClass || (p.symbol ? 'STOCK' : 'CASH'), Number(p.shares) || 0, Number(p.price) || 0,
+      p.txCurrency || 'TWD', Number(p.fee) || 0, Number(p.cashAmount) || 0, p.cashCurrency || 'TWD',
+      Number(p.toAmount) || 0, p.toCurrency || '', p.notes || '',
+    ];
+    await sheetsFetch('/values/' + encodeURIComponent('Transactions!A' + rowNum + ':U' + rowNum) + '?valueInputOption=RAW', {
+      method: 'PUT', body: JSON.stringify({ values: [row] }),
+    });
+    return apiGetDashboard();
+  }
+
   async function apiDeleteTransaction(txId) {
     const meta = await sheetsFetch('?fields=sheets.properties');
     const txSheet = (meta.sheets || []).find(function (s) { return s.properties.title === 'Transactions'; });
@@ -763,6 +785,7 @@
       return new Promise(function () {});
     },
     addTransaction: apiAddTransaction,
+    updateTransaction: apiUpdateTransaction,
     deleteTransaction: apiDeleteTransaction,
     addAccount: apiAddAccount,
     reconcileCashAccount: apiReconcileCash,

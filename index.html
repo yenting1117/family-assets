@@ -11,7 +11,7 @@
   <link rel="icon" type="image/jpeg" href="./icon.jpg" />
   <link rel="apple-touch-icon" href="./icon.jpg" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./sheets-adapter.js?v=20261224a"></script>
+  <script src="./sheets-adapter.js?v=20261224b"></script>
   <title>家庭資產總覽 | Family Asset Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
@@ -1012,7 +1012,7 @@
   <div class="modal-backdrop" id="txModal">
     <div class="modal">
       <div class="card-head">
-        <h2 class="card-title">新增交易／資金紀錄</h2>
+        <h2 class="card-title" id="txModalTitle">新增交易／資金紀錄</h2>
         <button class="btn btn-sm" onclick="closeModal('txModal')">✕</button>
       </div>
       <form id="txForm" onsubmit="submitTx(event)">
@@ -1029,6 +1029,7 @@
               <option value="WITHDRAW">提領現金 (WITHDRAW)</option>
               <option value="TRANSFER">銀行互轉 / 換匯 (TRANSFER)</option>
               <option value="GIFT">家人轉帳 / 贈與 (GIFT)</option>
+              <option value="ADJUST">餘額校正 (ADJUST)</option>
             </select>
           </div>
           <div class="form-field">
@@ -1113,7 +1114,7 @@
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
           <button type="button" class="btn" onclick="closeModal('txModal')">取消</button>
-          <button type="submit" class="btn btn-primary">儲存紀錄</button>
+          <button type="submit" class="btn btn-primary" id="txSubmitBtn">儲存紀錄</button>
         </div>
       </form>
     </div>
@@ -3665,7 +3666,9 @@
           ? t.shares.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' 股 @ ' + Number(t.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : '--';
         const cashStr = fmtOrig(t.cashAmount, t.cashCurrency) + (t.toAmount > 0 && t.toCurrency && t.toCurrency !== t.cashCurrency ? ' → ' + fmtOrig(t.toAmount, t.toCurrency) : '');
-        const delBtn = canEdit ? '<button class="btn btn-sm" onclick="removeTx(\'' + t.id + '\')">刪除</button>' : '--';
+        const delBtn = canEdit
+          ? '<div style="display:flex;gap:4px;justify-content:flex-end;"><button class="btn btn-sm" onclick="openEditTxModal(\'' + t.id + '\')">編輯</button><button class="btn btn-sm" onclick="removeTx(\'' + t.id + '\')">刪除</button></div>'
+          : '--';
         return '<tr>' +
           '<td>' + t.date + '</td>' +
           '<td>' + ((t.type === 'BUY' || t.type === 'SELL') ? t.settlementDate : '--') + '</td>' +
@@ -3687,7 +3690,9 @@
           ? t.shares.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' 股 @ ' + Number(t.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : '--';
         const cashStr = fmtOrig(t.cashAmount, t.cashCurrency) + (t.toAmount > 0 && t.toCurrency && t.toCurrency !== t.cashCurrency ? ' → ' + fmtOrig(t.toAmount, t.toCurrency) : '');
-        const delBtn = canEdit ? '<div class="acc-actions"><button class="btn btn-sm btn-danger-outline" onclick="removeTx(\'' + t.id + '\')">刪除此紀錄</button></div>' : '';
+        const delBtn = canEdit
+          ? '<div class="acc-actions" style="gap:6px;"><button class="btn btn-sm" onclick="openEditTxModal(\'' + t.id + '\')">編輯此紀錄</button><button class="btn btn-sm btn-danger-outline" onclick="removeTx(\'' + t.id + '\')">刪除此紀錄</button></div>'
+          : '';
         return '<div class="acc-item">' +
           '<div class="acc-head" onclick="toggleAccItem(this)">' +
             '<div class="acc-left">' +
@@ -3947,7 +3952,15 @@
     }
 
     // ---- Modal Helpers ----
+    let editingTxId = '';
+
     function openTxModal() {
+      editingTxId = '';
+      const tTitle = document.getElementById('txModalTitle');
+      const tBtn = document.getElementById('txSubmitBtn');
+      if (tTitle) tTitle.textContent = '新增交易／資金紀錄';
+      if (tBtn) tBtn.textContent = '儲存紀錄';
+
       const today = new Date().toISOString().slice(0, 10);
       document.getElementById('txForm').reset();
       document.getElementById('fDate').value = today;
@@ -3966,6 +3979,49 @@
       refreshToAccountDropdown();
       updateTxFormFields();
       autoSetSettlementDate();
+      document.getElementById('txModal').classList.add('open');
+    }
+
+    function openEditTxModal(txId) {
+      const tx = (APP_DATA.transactions || []).find(function (x) { return String(x.id) === String(txId); });
+      if (!tx) return;
+      editingTxId = tx.id;
+      const tTitle = document.getElementById('txModalTitle');
+      const tBtn = document.getElementById('txSubmitBtn');
+      if (tTitle) tTitle.textContent = '編輯交易／資金紀錄';
+      if (tBtn) tBtn.textContent = '儲存修改';
+
+      document.getElementById('txForm').reset();
+      const mOpts = APP_DATA.members.map(function (m) {
+        return '<option value="' + m.id + '">' + m.name + '</option>';
+      }).join('');
+      document.getElementById('fMember').innerHTML = mOpts;
+      document.getElementById('fToMember').innerHTML = mOpts;
+
+      document.getElementById('fType').value = tx.type || 'BUY';
+      document.getElementById('fMember').value = tx.memberId || '';
+      document.getElementById('fDate').value = tx.date || '';
+      refreshAccountDropdowns();
+
+      if (tx.toMemberId) document.getElementById('fToMember').value = tx.toMemberId;
+      refreshToAccountDropdown();
+
+      if (tx.accountId) document.getElementById('fBrokerAcc').value = tx.accountId;
+      if (tx.cashAccountId) document.getElementById('fCashAcc').value = tx.cashAccountId;
+      if (tx.toAccountId) document.getElementById('fToCashAcc').value = tx.toAccountId;
+      if (tx.market) document.getElementById('fMarket').value = tx.market;
+      document.getElementById('fSymbol').value = tx.symbol || '';
+      if (tx.txCurrency) document.getElementById('fTxCurrency').value = tx.txCurrency;
+      document.getElementById('fShares').value = tx.shares || '';
+      document.getElementById('fPrice').value = tx.price || '';
+      document.getElementById('fFee').value = tx.fee || '';
+      document.getElementById('fToAmount').value = tx.toAmount || '';
+      document.getElementById('fNotes').value = tx.notes || '';
+
+      updateTxFormFields();
+      // 保留該筆原始的交割日與實際資金異動金額，不被自動重算覆蓋
+      document.getElementById('fSettleDate').value = tx.settlementDate || tx.date || '';
+      document.getElementById('fCashAmount').value = tx.cashAmount !== undefined && tx.cashAmount !== null ? tx.cashAmount : '';
       document.getElementById('txModal').classList.add('open');
     }
 
@@ -4141,11 +4197,21 @@
       };
 
       closeModal('txModal');
-      showLoading('儲存交易並更新資產快照...');
-      google.script.run
-        .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
-        .withFailureHandler(function (err) { hideLoading(); alert('儲存失敗：' + err.message); })
-        .addTransaction(payload);
+      if (editingTxId) {
+        payload.id = editingTxId;
+        editingTxId = '';
+        showLoading('儲存修改並更新資產...');
+        google.script.run
+          .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
+          .withFailureHandler(function (err) { hideLoading(); alert('修改失敗：' + err.message); })
+          .updateTransaction(payload);
+      } else {
+        showLoading('儲存交易並更新資產快照...');
+        google.script.run
+          .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
+          .withFailureHandler(function (err) { hideLoading(); alert('儲存失敗：' + err.message); })
+          .addTransaction(payload);
+      }
     }
 
     function submitAccount(e) {
