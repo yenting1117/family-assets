@@ -2464,9 +2464,9 @@
         const secFxPnlCls = secPnlTwd >= 0 ? 'up' : 'down';
         const secFxPnlHint = isFx ? '<div style="font-size:11px;font-weight:600;margin-top:3px;" class="' + secFxPnlCls + '">含匯 ' + fmtMoney(secPnlTwd, true) + ' (' + fmtPct(secPnlTwdPct) + ')</div>' : '';
 
-        // 電腦版小計直接併入表格最後一列（與上方 5 欄完全垂直對齊）
+        // 電腦版小計直接併入表格最後一列（與上方 5 欄完全垂直對齊，底色加深區隔段落）
         const deskSubtotalRow =
-          '<tr style="background:var(--surface-alt);font-weight:700;">' +
+          '<tr style="background:#282a2e;font-weight:700;">' +
             '<td colspan="2">' + secName + '</td>' +
             '<td class="num"><div><strong>' + fmtCurShort(secMvOrig, md.cur) + '</strong></div><div style="font-size:11px;color:var(--muted);font-weight:500;">成本 ' + fmtCurShort(secCostOrig, md.cur) + '</div>' + secFxMvHint + '</td>' +
             '<td class="num">' + secDayTile + '</td>' +
@@ -2475,7 +2475,7 @@
 
         // 手機版小計直接套用相同 4 欄 .m-hold-grid，並用負外距抵消框線內縮（與上方個股列 100% 垂直對齊）
         const mobSubtotalRow =
-          '<div class="m-hold-row" style="background:var(--surface-alt);border-radius:10px;padding:9px 8px;margin:6px -7px 0;border:1px solid var(--border);">' +
+          '<div class="m-hold-row" style="background:#282a2e;border-radius:10px;padding:9px 8px;margin:6px -7px 0;border:1px solid rgba(255,255,255,0.14);">' +
             '<div class="m-hold-grid">' +
               '<div style="min-width:0;"><div class="m-hold-sym">' + secName + '</div><div class="m-hold-sub">' + md.cur + '</div></div>' +
               '<div style="text-align:right;"><div class="m-hold-sym">' + fmtCurShort(secMvOrig, md.cur) + '</div><div class="m-hold-sub">' + fmtCurShort(secCostOrig, md.cur) + '</div></div>' +
@@ -2517,11 +2517,11 @@
           '<td class="num">' + grandDayTile + '</td>' +
           '<td class="num">' + grandPnlTile + '</td>' +
         '</tr></tbody></table></div>' +
-        '<div class="mobile-list" style="margin-top:8px;">' +
-          '<div class="m-hold-row" style="background:linear-gradient(135deg, rgba(139, 157, 255, 0.14), rgba(124, 154, 142, 0.12));border:1px solid var(--border-strong);border-radius:12px;padding:10px 8px;">' +
+        '<div class="mobile-list" style="margin-top:12px;">' +
+          '<div class="m-hold-row" style="background:linear-gradient(135deg, rgba(64, 84, 140, 0.42), rgba(45, 78, 72, 0.34));border:1px solid rgba(148, 178, 255, 0.34);box-shadow:0 4px 14px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(148,178,255,0.14);border-radius:12px;padding:13px 8px;margin:0 -7px;">' +
             '<div class="m-hold-grid">' +
-              '<div style="min-width:0;"><div class="m-hold-sym">全部總計</div><div class="m-hold-sub">' + displayCurrency + '</div></div>' +
-              '<div style="text-align:right;"><div class="m-hold-sym">' + fmtMoney(sumMv) + '</div><div class="m-hold-sub">' + fmtMoney(sumCost) + '</div></div>' +
+              '<div style="min-width:0;"><div class="m-hold-sym" style="font-size:13.5px;color:#fff;">全部總計</div><div class="m-hold-sub">' + displayCurrency + ' · ' + list.length + ' 筆</div></div>' +
+              '<div style="text-align:right;"><div class="m-hold-sym" style="font-size:13.5px;color:#fff;">' + fmtMoney(sumMv) + '</div><div class="m-hold-sub">' + fmtMoney(sumCost) + '</div></div>' +
               '<div>' + grandDayTile + '</div>' +
               '<div>' + grandPnlTile + '</div>' +
             '</div>' +
