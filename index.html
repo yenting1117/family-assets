@@ -11,7 +11,7 @@
   <link rel="icon" type="image/jpeg" href="./icon.jpg" />
   <link rel="apple-touch-icon" href="./icon.jpg" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./sheets-adapter.js"></script>
+  <script src="./sheets-adapter.js?v=20261224a"></script>
   <title>家庭資產總覽 | Family Asset Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
@@ -387,6 +387,34 @@
     .cal-dots { display: flex; gap: 3px; flex-wrap: wrap; }
     .cal-dot { width: 6px; height: 6px; border-radius: 50%; }
     /* Modal */
+    .hold-clickable { cursor: pointer; transition: background 0.14s ease; }
+    tr.hold-clickable:hover { background: rgba(255, 255, 255, 0.045); }
+    .m-hold-row.hold-clickable:active { background: rgba(255, 255, 255, 0.05); }
+    .hold-chev { color: rgba(255, 255, 255, 0.30); font-weight: 400; margin-left: 4px; font-size: 13px; }
+    .sd-summary {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px;
+    }
+    @media (max-width: 640px) { .sd-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .sd-kpi {
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px 11px;
+    }
+    .sd-kpi-lbl { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .sd-kpi-val { font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .sd-kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .sd-filters { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .sd-list { display: flex; flex-direction: column; }
+    .sd-row {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      padding: 10px 2px; border-bottom: 1px solid var(--border);
+    }
+    .sd-row:last-child { border-bottom: none; }
+    .sd-row-left { min-width: 0; }
+    .sd-row-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+    .sd-row-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .sd-row-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .sd-row-right { text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    .sd-row-main { font-size: 13px; font-weight: 700; color: var(--text); }
+    .sd-row-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); z-index: 60;
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -794,7 +822,7 @@
         <div class="card-head" style="margin-bottom:10px;gap:6px;">
           <div>
             <h2 class="card-title">現金帳戶</h2>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px;">網銀預估餘額 ＝ 可用餘額 ＋ 待交割款 (T+1 / T+2)</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">網銀預估餘額 ＝ 可用餘額 ＋ 待扣款 − 待入帳 (T+1 / T+2)</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;">
             <select id="cashSortSelect" onchange="setCashSort(this.value)" style="font-size:12px;padding:5px 8px;">
@@ -954,6 +982,25 @@
   </nav>
 
   <button class="fab" id="fabAddTx" onclick="openTxModal()">＋ 記一筆</button>
+
+  <!-- MODAL: STOCK DETAIL TRANSACTIONS -->
+  <div class="modal-backdrop" id="stockDetailModal" onclick="if(event.target===this)closeModal('stockDetailModal')">
+    <div class="modal" style="max-width:680px;">
+      <div class="card-head" style="align-items:flex-start;margin-bottom:12px;">
+        <div style="min-width:0;">
+          <h2 class="card-title" id="sdTitle" style="font-size:16px;">個股明細</h2>
+          <div id="sdSubtitle" style="font-size:12px;color:var(--muted);margin-top:3px;"></div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+          <button class="btn btn-primary btn-sm" id="sdAddTxBtn" onclick="openTxForStock()">＋ 新增此標的</button>
+          <button class="btn btn-sm" onclick="closeModal('stockDetailModal')">✕</button>
+        </div>
+      </div>
+      <div id="sdSummary" class="sd-summary"></div>
+      <div id="sdFilters" class="sd-filters"></div>
+      <div id="sdList" class="sd-list"></div>
+    </div>
+  </div>
 
   <!-- MODAL: ADD TRANSACTION -->
   <div class="modal-backdrop" id="txModal">
@@ -2370,9 +2417,14 @@
           const fxTwdPnlHint = isFx ? '<div style="font-size:11px;margin-top:3px;" class="' + fxTwdPnlCls + '">含匯 ' + fmtMoney(h.unrealizedPnlTwd, true) + ' (' + fmtPct(h.unrealizedPnlPct) + ')</div>' : '';
 
           // Desktop 5-col clean row
+          const clickAcc = (holdingFilter === 'MERGE') ? '' : (h.accountId || '');
+          const clickMem = (holdingFilter === 'MERGE') ? '' : (h.memberId || '');
+          const clickHandler = 'openStockDetail(' + JSON.stringify(h.symbol) + ',' + JSON.stringify(clickAcc) + ',' + JSON.stringify(clickMem) + ')';
+          const clickAttr = ' class="hold-clickable" onclick="' + clickHandler.replace(/"/g, '&quot;') + '"';
+
           deskRows.push(
-            '<tr>' +
-              '<td><strong>' + h.symbol + '</strong><div style="font-size:11px;color:var(--muted);">' + h.name + brokerSub + '</div></td>' +
+            '<tr' + clickAttr + '>' +
+              '<td><strong>' + h.symbol + '</strong><span class="hold-chev">›</span><div style="font-size:11px;color:var(--muted);">' + h.name + brokerSub + '</div></td>' +
               '<td class="num"><div><strong>' + fmtPrice(h.price, cur) + '</strong></div><div style="font-size:11px;color:var(--muted);">均 ' + fmtPrice(h.avgCostOrig, cur) + ' × ' + sharesStr + ' 股</div></td>' +
               '<td class="num"><div><strong>' + fmtCurShort(h.marketValueOrig, cur) + '</strong></div><div style="font-size:11px;color:var(--muted);">成本 ' + fmtCurShort(costOrig, cur) + '</div>' + fxTwdMvHint + '</td>' +
               '<td class="num">' + dayTile + '</td>' +
@@ -2386,9 +2438,9 @@
             : (showBrokerCol ? '<span>' + memberName(h.memberId) + ' · ' + h.accountName + '</span>' : '<span>' + h.name + '</span>');
 
           mobRows.push(
-            '<div class="m-hold-row">' +
+            '<div class="m-hold-row hold-clickable" onclick="' + clickHandler.replace(/"/g, '&quot;') + '">' +
               '<div class="m-hold-grid">' +
-                '<div style="min-width:0;"><div class="m-hold-sym">' + h.symbol + '</div><div class="m-hold-sub">' + (cur === 'USD' ? '$' : (cur === 'GBP' ? '£' : 'NT$')) + Number(h.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</div></div>' +
+                '<div style="min-width:0;"><div class="m-hold-sym">' + h.symbol + '<span class="hold-chev">›</span></div><div class="m-hold-sub">' + (cur === 'USD' ? '$' : (cur === 'GBP' ? '£' : 'NT$')) + Number(h.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</div></div>' +
                 '<div style="text-align:right;"><div class="m-hold-sym">' + fmtCurShort(h.marketValueOrig, cur) + '</div><div class="m-hold-sub">' + fmtCurShort(costOrig, cur) + '</div></div>' +
                 '<div>' + dayTile + '</div>' +
                 '<div>' + pnlTile + '</div>' +
@@ -2507,9 +2559,13 @@
         return;
       }
       body.innerHTML = list.map(function (c) {
-        const pendStr = Math.abs(c.pendingSettlement) > 0.01
-          ? '<span style="color:#0ea5e9;font-weight:600;">' + (c.pendingSettlement > 0 ? '+' : '') + fmtOrig(c.pendingSettlement, c.currency) + '</span>'
-          : '<span style="color:var(--muted);">--</span>';
+        const isPay = c.pendingSettlement > 0.01;
+        const isRec = c.pendingSettlement < -0.01;
+        const pendStr = isPay
+          ? '<span style="color:#7dd3fc;font-weight:600;"><span class="badge" style="background:rgba(125,211,252,0.14);color:#7dd3fc;margin-right:5px;">待扣</span>' + fmtOrig(Math.abs(c.pendingSettlement), c.currency) + '</span>'
+          : (isRec
+            ? '<span style="color:#e2c08d;font-weight:600;"><span class="badge" style="background:rgba(226,192,141,0.16);color:#e2c08d;margin-right:5px;">待入</span>' + fmtOrig(Math.abs(c.pendingSettlement), c.currency) + '</span>'
+            : '<span style="color:var(--muted);">--</span>');
         const btn = canEdit
           ? '<button class="btn btn-sm" onclick="promptReconcile(\'' + c.id + '\',\'' + c.memberId + '\',\'' + c.name + '\',\'' + c.currency + '\',' + c.balance + ')">餘額校正</button>'
           : '--';
@@ -2526,9 +2582,13 @@
       }).join('');
 
       mList.innerHTML = list.map(function (c) {
-        const pendTxt = Math.abs(c.pendingSettlement) > 0.01
-          ? (c.pendingSettlement > 0 ? '+' : '') + fmtOrig(c.pendingSettlement, c.currency)
-          : '無';
+        const isPay = c.pendingSettlement > 0.01;
+        const isRec = c.pendingSettlement < -0.01;
+        const pendTxt = isPay
+          ? '<span style="color:#7dd3fc;">待扣 ' + fmtOrig(Math.abs(c.pendingSettlement), c.currency) + '</span>'
+          : (isRec
+            ? '<span style="color:#e2c08d;">待入 ' + fmtOrig(Math.abs(c.pendingSettlement), c.currency) + '</span>'
+            : '無');
         const btn = canEdit
           ? '<div class="acc-actions"><button class="btn btn-sm" onclick="promptReconcile(\'' + c.id + '\',\'' + c.memberId + '\',\'' + c.name + '\',\'' + c.currency + '\',' + c.balance + ')">餘額校正</button></div>'
           : '';
@@ -3616,6 +3676,235 @@
         .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
         .withFailureHandler(function (err) { hideLoading(); alert('刪除失敗：' + err.message); })
         .deleteTransaction(txId);
+    }
+
+    // ---- Stock Detail Modal (點擊單一個股查看交易與配息明細) ----
+    let sdState = null;
+
+    function openStockDetail(symbol, accountId, memberId) {
+      if (!APP_DATA || !symbol) return;
+      const raw = APP_DATA.holdingsByMember[selectedMember] || [];
+      const matched = raw.filter(function (h) {
+        if (h.symbol !== symbol) return false;
+        if (accountId && h.accountId !== accountId) return false;
+        if (memberId && h.memberId !== memberId) return false;
+        return true;
+      });
+      if (!matched.length) return;
+
+      const first = matched[0];
+      const cur = first.currency || (first.market === 'TW' ? 'TWD' : 'USD');
+      let shares = 0, costOrigSum = 0, costTwd = 0, mvOrig = 0, mvTwd = 0, unrealTwd = 0;
+      matched.forEach(function (h) {
+        shares += h.shares;
+        costOrigSum += h.avgCostOrig * h.shares;
+        costTwd += h.costTwd;
+        mvOrig += h.marketValueOrig;
+        mvTwd += h.marketValueTwd;
+        unrealTwd += h.unrealizedPnlTwd;
+      });
+      const avgCostOrig = shares > 0 ? costOrigSum / shares : 0;
+
+      const scopeMemId = memberId || (selectedMember !== 'ALL' ? selectedMember : '');
+      const txs = (APP_DATA.transactions || []).filter(function (t) {
+        if (String(t.symbol || '').toUpperCase() !== String(symbol).toUpperCase()) return false;
+        if (t.type !== 'BUY' && t.type !== 'SELL' && t.type !== 'INIT_HOLDING' && t.type !== 'DIVIDEND') return false;
+        if (scopeMemId && t.memberId !== scopeMemId) return false;
+        if (accountId && t.accountId !== accountId) return false;
+        return true;
+      });
+
+      sdState = {
+        symbol: symbol,
+        name: first.name || symbol,
+        market: first.market || 'TW',
+        currency: cur,
+        price: first.price || 0,
+        shares: shares,
+        avgCostOrig: avgCostOrig,
+        costOrig: costOrigSum,
+        costTwd: costTwd,
+        mvOrig: mvOrig,
+        mvTwd: mvTwd,
+        unrealTwd: unrealTwd,
+        accountId: accountId || '',
+        memberId: scopeMemId || '',
+        primaryAccountId: accountId || first.accountId || '',
+        primaryMemberId: scopeMemId || first.memberId || '',
+        accountName: accountId ? (first.accountName || '') : '',
+        txs: txs,
+        filter: 'ALL',
+      };
+
+      const canEdit = APP_DATA.user && APP_DATA.user.canEdit;
+      const addBtn = document.getElementById('sdAddTxBtn');
+      if (addBtn) addBtn.classList.toggle('hidden', !canEdit);
+
+      document.getElementById('sdTitle').textContent = symbol + (sdState.name && sdState.name !== symbol ? ' · ' + sdState.name : '');
+      const scopeLabel = (scopeMemId ? memberName(scopeMemId) : '全家總覽') + ' · ' + (sdState.accountName || '全部券商');
+      document.getElementById('sdSubtitle').textContent = scopeLabel;
+
+      renderStockDetailBody();
+      document.getElementById('stockDetailModal').classList.add('open');
+    }
+
+    function setStockDetailFilter(f) {
+      if (!sdState) return;
+      sdState.filter = f;
+      renderStockDetailBody();
+    }
+
+    function renderStockDetailBody() {
+      if (!sdState) return;
+      const s = sdState;
+      const isFx = s.currency !== 'TWD';
+      const fxUsd = (APP_DATA.fx && APP_DATA.fx.usdTwd) || 32.5;
+      const fxJpy = (APP_DATA.fx && APP_DATA.fx.jpyTwd) || 0.21;
+      const fxGbp = (APP_DATA.fx && APP_DATA.fx.gbpTwd) || 41.0;
+
+      function fmtOrig(val, cur, showSign) {
+        const prefix = cur === 'USD' ? '$' : (cur === 'GBP' ? '£' : (cur === 'JPY' ? '¥' : 'NT$'));
+        const digits = (cur === 'TWD' || cur === 'JPY') ? 0 : 2;
+        const n = Number(val || 0);
+        const sign = showSign && n > 0 ? '+' : (n < 0 ? '-' : '');
+        return sign + prefix + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      }
+      function toTwdApprox(amt, cur) {
+        const c = String(cur || 'TWD').toUpperCase();
+        if (c === 'USD') return amt * fxUsd;
+        if (c === 'JPY') return amt * fxJpy;
+        if (c === 'GBP') return amt * fxGbp;
+        return amt;
+      }
+
+      const tradeTxs = s.txs.filter(function (t) { return t.type === 'BUY' || t.type === 'SELL' || t.type === 'INIT_HOLDING'; });
+      const divTxs = s.txs.filter(function (t) { return t.type === 'DIVIDEND'; });
+      let divTotalTwd = 0;
+      divTxs.forEach(function (t) {
+        divTotalTwd += toTwdApprox(Number(t.cashAmount) || 0, t.cashCurrency || t.txCurrency || 'TWD');
+      });
+
+      const unrealOrig = s.mvOrig - s.costOrig;
+      const unrealOrigPct = s.costOrig > 0 ? (unrealOrig / s.costOrig) * 100 : 0;
+      const unrealTwdPct = s.costTwd > 0 ? (s.unrealTwd / s.costTwd) * 100 : 0;
+      const pnlVal = isFx ? unrealOrig : s.unrealTwd;
+      const pnlCls = pnlVal >= 0 ? 'up' : 'down';
+
+      document.getElementById('sdSummary').innerHTML =
+        '<div class="sd-kpi">' +
+          '<div class="sd-kpi-lbl">持有股數</div>' +
+          '<div class="sd-kpi-val">' + s.shares.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' 股</div>' +
+          '<div class="sd-kpi-sub">均 ' + fmtPrice(s.avgCostOrig, s.currency) + ' · 現 ' + fmtPrice(s.price, s.currency) + '</div>' +
+        '</div>' +
+        '<div class="sd-kpi">' +
+          '<div class="sd-kpi-lbl">目前市值</div>' +
+          '<div class="sd-kpi-val">' + fmtOrig(s.mvOrig, s.currency) + '</div>' +
+          '<div class="sd-kpi-sub">成本 ' + fmtOrig(s.costOrig, s.currency) + (isFx ? ' · 約 ' + fmtMoney(s.mvTwd) : '') + '</div>' +
+        '</div>' +
+        '<div class="sd-kpi">' +
+          '<div class="sd-kpi-lbl">未實現損益</div>' +
+          '<div class="sd-kpi-val ' + pnlCls + '">' + fmtOrig(pnlVal, s.currency, true) + '</div>' +
+          '<div class="sd-kpi-sub ' + pnlCls + '">' + fmtPct(isFx ? unrealOrigPct : unrealTwdPct) + (isFx ? ' · 含匯 ' + fmtMoney(s.unrealTwd, true) : '') + '</div>' +
+        '</div>' +
+        '<div class="sd-kpi">' +
+          '<div class="sd-kpi-lbl">累計已領股息</div>' +
+          '<div class="sd-kpi-val" style="color:#e2c08d;">' + fmtMoney(divTotalTwd) + '</div>' +
+          '<div class="sd-kpi-sub">共 ' + divTxs.length + ' 筆配息</div>' +
+        '</div>';
+
+      const fDefs = [
+        { k: 'ALL', lbl: '全部 (' + s.txs.length + ')' },
+        { k: 'TRADE', lbl: '買賣／建倉 (' + tradeTxs.length + ')' },
+        { k: 'DIVIDEND', lbl: '配息 (' + divTxs.length + ')' },
+      ];
+      document.getElementById('sdFilters').innerHTML = fDefs.map(function (fd) {
+        return '<button type="button" class="range-btn' + (s.filter === fd.k ? ' active' : '') + '" onclick="setStockDetailFilter(\'' + fd.k + '\')">' + fd.lbl + '</button>';
+      }).join('');
+
+      const shown = s.filter === 'TRADE' ? tradeTxs : (s.filter === 'DIVIDEND' ? divTxs : s.txs);
+      if (!shown.length) {
+        document.getElementById('sdList').innerHTML =
+          '<div style="text-align:center;color:var(--muted);padding:24px 8px;font-size:13px;">' +
+          (s.filter === 'DIVIDEND' ? '尚無配息紀錄' : '尚無符合條件的交易紀錄') + '</div>';
+        return;
+      }
+
+      const accMap = {};
+      (APP_DATA.accounts || []).forEach(function (a) { accMap[a.id] = a.name; });
+      const showOwnerMeta = !s.memberId || !s.accountId;
+      const typeLabel = { BUY: '買進', SELL: '賣出', INIT_HOLDING: '期初建倉', DIVIDEND: '配息' };
+      const typeStyle = {
+        BUY: 'background:rgba(124,154,142,0.18);color:#9cc2b3;',
+        SELL: 'background:rgba(217,123,130,0.18);color:#f0a3a8;',
+        INIT_HOLDING: 'background:rgba(139,157,255,0.16);color:#b8c4ff;',
+        DIVIDEND: 'background:rgba(226,192,141,0.18);color:#e2c08d;',
+      };
+
+      document.getElementById('sdList').innerHTML = shown.map(function (t) {
+        const isDiv = t.type === 'DIVIDEND';
+        const accName = accMap[t.accountId] || '';
+        const ownerHtml = showOwnerMeta
+          ? '<span style="color:var(--muted);">' + memberName(t.memberId) + (accName ? ' · ' + accName : '') + '</span>'
+          : '';
+        const noteHtml = t.notes ? '<div class="sd-row-meta">' + t.notes + '</div>' : '';
+
+        let rightMain = '', rightSub = '';
+        if (isDiv) {
+          const dCur = t.cashCurrency || t.txCurrency || 'TWD';
+          rightMain = '<span style="color:#e2c08d;">+' + fmtOrig(t.cashAmount, dCur) + '</span>';
+          rightSub = dCur !== 'TWD' ? ('約 ' + fmtMoney(toTwdApprox(t.cashAmount, dCur))) : '現金股息';
+        } else {
+          const tCur = t.txCurrency || s.currency;
+          const cCur = t.cashCurrency || tCur;
+          const shStr = Number(t.shares || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
+          rightMain = shStr + ' 股 @ ' + fmtPrice(t.price, tCur);
+          const cashPart = Number(t.cashAmount) > 0 ? ('實際 ' + cCur + ' ' + Number(t.cashAmount).toLocaleString('en-US', { minimumFractionDigits: cCur === 'TWD' ? 0 : 2, maximumFractionDigits: cCur === 'TWD' ? 0 : 2 })) : '';
+          const feePart = Number(t.fee) > 0 ? ('手續費 ' + Number(t.fee).toLocaleString('en-US', { maximumFractionDigits: 2 })) : '';
+          rightSub = [cashPart, feePart].filter(Boolean).join(' · ');
+        }
+
+        return '<div class="sd-row">' +
+          '<div class="sd-row-left">' +
+            '<div class="sd-row-top">' +
+              '<span class="sd-row-date">' + (t.date || '') + '</span>' +
+              '<span class="badge" style="' + (typeStyle[t.type] || '') + '">' + (typeLabel[t.type] || t.type) + '</span>' +
+              ownerHtml +
+            '</div>' +
+            noteHtml +
+          '</div>' +
+          '<div class="sd-row-right">' +
+            '<div class="sd-row-main">' + rightMain + '</div>' +
+            (rightSub ? '<div class="sd-row-sub">' + rightSub + '</div>' : '') +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function openTxForStock() {
+      if (!sdState) return;
+      const s = sdState;
+      closeModal('stockDetailModal');
+      openTxModal();
+      if (s.primaryMemberId) {
+        document.getElementById('fMember').value = s.primaryMemberId;
+        refreshAccountDropdowns();
+      }
+      document.getElementById('fType').value = 'BUY';
+      document.getElementById('fMarket').value = s.market || 'TW';
+      document.getElementById('fSymbol').value = s.symbol || '';
+      if (s.primaryAccountId) {
+        const bSel = document.getElementById('fBrokerAcc');
+        if (bSel && Array.from(bSel.options).some(function (o) { return o.value === s.primaryAccountId; })) {
+          bSel.value = s.primaryAccountId;
+          onBrokerChange();
+        }
+      }
+      updateTxFormFields();
+      autoSetSettlementDate();
+      setTimeout(function () {
+        const shEl = document.getElementById('fShares');
+        if (shEl) shEl.focus();
+      }, 60);
     }
 
     // ---- Modal Helpers ----
