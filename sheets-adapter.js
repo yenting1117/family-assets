@@ -465,7 +465,10 @@
       } else if (tx.type === 'BUY') {
         if (cashBal[tx.cashAccountId] !== undefined) {
           cashBal[tx.cashAccountId] -= tx.cashAmount;
-          if (isPend) { pending[tx.cashAccountId] += tx.cashAmount; pushEv(tx.settlementDate, { type: 'SETTLEMENT', memberId: tx.memberId, title: '待交割扣款 ' + tx.symbol, amountTwd: -cTwd }); }
+          if (isPend) pending[tx.cashAccountId] += tx.cashAmount;
+          if (tx.settlementDate) {
+            pushEv(tx.settlementDate, { type: 'SETTLEMENT', memberId: tx.memberId, title: (isPend ? '待交割扣款 ' : '交割扣款 ') + tx.symbol, amountTwd: -cTwd });
+          }
         }
         const k = tx.memberId + '|' + tx.accountId + '|' + tx.symbol;
         if (!holdingsMap[k]) holdingsMap[k] = { memberId: tx.memberId, accountId: tx.accountId, accountName: accById[tx.accountId] ? accById[tx.accountId].name : tx.accountId, symbol: tx.symbol, market: tx.market, currency: tx.txCurrency || (tx.market === 'TW' ? 'TWD' : 'USD'), shares: 0, costOrig: 0, costTwd: 0 };
@@ -486,7 +489,10 @@
       } else if (tx.type === 'SELL') {
         if (cashBal[tx.cashAccountId] !== undefined) {
           cashBal[tx.cashAccountId] += tx.cashAmount;
-          if (isPend) { pending[tx.cashAccountId] -= tx.cashAmount; pushEv(tx.settlementDate, { type: 'SETTLEMENT', memberId: tx.memberId, title: '待交割入帳 ' + tx.symbol, amountTwd: cTwd }); }
+          if (isPend) pending[tx.cashAccountId] -= tx.cashAmount;
+          if (tx.settlementDate) {
+            pushEv(tx.settlementDate, { type: 'SETTLEMENT', memberId: tx.memberId, title: (isPend ? '待交割入帳 ' : '交割入帳 ') + tx.symbol, amountTwd: cTwd });
+          }
         }
         const k = tx.memberId + '|' + tx.accountId + '|' + tx.symbol;
         const pos = holdingsMap[k];
