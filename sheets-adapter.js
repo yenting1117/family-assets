@@ -25,9 +25,10 @@
   }
 
   function extractSheetId(input) {
-    const s = String(input || '').trim();
+    const s = String(input || '').trim().replace(/\s+/g, '');
     const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-    return m ? m[1] : s;
+    if (m) return m[1];
+    return s.split(/[/?#]/)[0];
   }
 
   function getSavedToken() {
@@ -171,7 +172,7 @@
     initTokenClient(cfg.clientId);
     const savedEmail = (localStorage.getItem(LS_EMAIL) || '').trim();
     const reqOpts = { prompt: promptMode !== undefined ? promptMode : '' };
-    if (savedEmail) reqOpts.hint = savedEmail;
+    if (savedEmail) reqOpts.login_hint = savedEmail;
     return new Promise(function (resolve, reject) {
       pendingAuthResolve = resolve;
       pendingAuthReject = reject;
@@ -180,7 +181,7 @@
   }
 
   window.pwaSignInClick = async function () {
-    const cVal = (document.getElementById('pwaClientId').value || '').trim();
+    const cVal = (document.getElementById('pwaClientId').value || '').trim().replace(/\s+/g, '');
     const sVal = extractSheetId(document.getElementById('pwaSheetId').value || '');
     if (!cVal || !sVal) {
       showAuthGate('請填入完整的 OAuth Client ID 與試算表網址（或試算表 ID）', true);
@@ -227,6 +228,9 @@
     }
     if (res.status === 403) {
       throw new Error('無權限存取此試算表（403），請確認您登入的 Google 帳號已加入該試算表的共用名單。');
+    }
+    if (res.status === 404) {
+      throw new Error('找不到此試算表（404 NOT_FOUND）：請點右上角「帳號 → 連線設定」確認試算表 ID 是否完整正確，並確認目前登入的 Google 帳號有此試算表權限。');
     }
     if (!res.ok) {
       const txt = await res.text();
