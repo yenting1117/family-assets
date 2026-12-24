@@ -280,23 +280,23 @@
       border: 1px solid rgba(255, 255, 255, 0.10);
       color: var(--muted);
     }
-    .tile-pct { font-size: 12px; font-weight: 700; }
-    .tile-amt { font-size: 11px; opacity: 0.90; margin-top: 1px; }
+    .tile-pct { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tile-amt { font-size: 11px; opacity: 0.90; margin-top: 1px; white-space: nowrap; }
     .m-hold-head {
-      display: grid; grid-template-columns: 1.05fr 1.15fr 0.95fr 0.95fr; gap: 6px;
-      padding: 4px 4px 6px; font-size: 11px; color: var(--muted); font-weight: 600;
+      display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.13fr) minmax(0, 1.01fr) minmax(0, 1.01fr); gap: 6px;
+      padding: 4px 2px 6px; font-size: 11px; color: var(--muted); font-weight: 600;
       border-bottom: 1px solid var(--border);
     }
     .m-hold-row {
       padding: 9px 2px; border-bottom: 1px solid var(--border);
     }
     .m-hold-grid {
-      display: grid; grid-template-columns: 1.05fr 1.15fr 0.95fr 0.95fr; gap: 6px;
+      display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.13fr) minmax(0, 1.01fr) minmax(0, 1.01fr); gap: 6px;
       align-items: center;
     }
-    .m-hold-grid .pnl-tile { width: 100%; min-width: 0; padding: 5px 5px; }
+    .m-hold-grid .pnl-tile { width: 100%; min-width: 0; padding: 5px 4px; }
     .m-hold-grid .tile-pct { font-size: 11px; }
-    .m-hold-grid .tile-amt { font-size: 10px; }
+    .m-hold-grid .tile-amt { font-size: 9.5px; letter-spacing: -0.02em; }
     .m-hold-sym { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .m-hold-sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
     .m-hold-meta {
@@ -2473,9 +2473,9 @@
             '<td class="num">' + secPnlTile + secFxPnlHint + '</td>' +
           '</tr>';
 
-        // 手機版小計直接套用相同 4 欄 .m-hold-grid（完全垂直對齊）
+        // 手機版小計直接套用相同 4 欄 .m-hold-grid，並用負外距抵消框線內縮（與上方個股列 100% 垂直對齊）
         const mobSubtotalRow =
-          '<div class="m-hold-row" style="background:var(--surface-alt);border-radius:10px;padding:9px 8px;margin-top:4px;border:1px solid var(--border);">' +
+          '<div class="m-hold-row" style="background:var(--surface-alt);border-radius:10px;padding:9px 8px;margin:6px -7px 0;border:1px solid var(--border);">' +
             '<div class="m-hold-grid">' +
               '<div style="min-width:0;"><div class="m-hold-sym">' + secName + '</div><div class="m-hold-sub">' + md.cur + '</div></div>' +
               '<div style="text-align:right;"><div class="m-hold-sym">' + fmtCurShort(secMvOrig, md.cur) + '</div><div class="m-hold-sub">' + fmtCurShort(secCostOrig, md.cur) + '</div></div>' +
