@@ -6,6 +6,7 @@
 (function () {
   const LS_CLIENT_ID = 'fa_pwa_client_id';
   const LS_SHEET_ID = 'fa_pwa_sheet_id';
+  const LS_GAS_URL = 'fa_pwa_gas_url';
   const LS_TOKEN = 'fa_pwa_token';
   const LS_TOKEN_EXP = 'fa_pwa_token_exp';
   const LS_EMAIL = 'fa_pwa_email';
@@ -19,14 +20,15 @@
 
   function getCfg() {
     return {
-      clientId: (localStorage.getItem(LS_CLIENT_ID) || '').trim(),
-      sheetId: (localStorage.getItem(LS_SHEET_ID) || '').trim(),
+      clientId: (localStorage.getItem(LS_CLIENT_ID) || '').trim().replace(/\s+/g, ''),
+      sheetId: extractSheetId(localStorage.getItem(LS_SHEET_ID) || ''),
+      gasUrl: (localStorage.getItem(LS_GAS_URL) || '').trim().replace(/\s+/g, ''),
     };
   }
 
   function extractSheetId(input) {
     const s = String(input || '').trim().replace(/\s+/g, '');
-    const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    const m = s.match(/\/d\/([a-zA-Z0-9-_]{20,})/);
     if (m) return m[1];
     return s.split(/[/?#]/)[0];
   }
@@ -62,12 +64,20 @@
     showAuthGate('已登出 Google 帳號', false);
   };
 
+  window.pwaSaveGasUrl = function (val) {
+    const cleaned = String(val || '').trim().replace(/\s+/g, '');
+    if (cleaned) localStorage.setItem(LS_GAS_URL, cleaned);
+    else localStorage.removeItem(LS_GAS_URL);
+  };
+
   window.pwaOpenSettings = function () {
     const cfg = getCfg();
     const cEl = document.getElementById('pwaClientId');
     const sEl = document.getElementById('pwaSheetId');
+    const gEl = document.getElementById('pwaGasUrl');
     if (cEl) cEl.value = cfg.clientId;
     if (sEl) sEl.value = cfg.sheetId;
+    if (gEl) gEl.value = cfg.gasUrl;
     showAuthGate('');
   };
 
@@ -80,8 +90,10 @@
     const hasCfg = Boolean(cfg.clientId && cfg.sheetId);
     const cEl = document.getElementById('pwaClientId');
     const sEl = document.getElementById('pwaSheetId');
+    const gEl = document.getElementById('pwaGasUrl');
     if (cEl && !cEl.value) cEl.value = cfg.clientId;
     if (sEl && !sEl.value) sEl.value = cfg.sheetId;
+    if (gEl && !gEl.value) gEl.value = cfg.gasUrl;
 
     const savedEmail = localStorage.getItem(LS_EMAIL) || '';
     const isReconnect = hasCfg && Boolean(savedEmail);
@@ -183,6 +195,8 @@
   window.pwaSignInClick = async function () {
     const cVal = (document.getElementById('pwaClientId').value || '').trim().replace(/\s+/g, '');
     const sVal = extractSheetId(document.getElementById('pwaSheetId').value || '');
+    const gEl = document.getElementById('pwaGasUrl');
+    if (gEl) window.pwaSaveGasUrl(gEl.value);
     if (!cVal || !sVal) {
       showAuthGate('請填入完整的 OAuth Client ID 與試算表網址（或試算表 ID）', true);
       return;
@@ -705,6 +719,37 @@
     return apiGetDashboard();
   }
 
+  async function apiRebuildSnapshots(startDateStr) {
+    const cfg = getCfg();
+    if (!cfg.gasUrl) {
+      throw new Error('請先點右上角「帳號 → 連線設定」填入您的 GAS 網址（https://script.google.com/macros/s/.../exec），即可直接從網頁回溯重算快照。');
+    }
+    if (!cfg.sheetId) {
+      throw new Error('尚未設定試算表 ID');
+    }
+    const sep = cfg.gasUrl.indexOf('?') >= 0 ? '&' : '?';
+    const url = cfg.gasUrl + sep +
+      'action=rebuild&sheetId=' + encodeURIComponent(cfg.sheetId) +
+      '&startDate=' + encodeURIComponent(startDateStr || '');
+    let res;
+    try {
+      res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    } catch (e) {
+      throw new Error('無法連線到 GAS 網址，請確認 Apps Script 已重新部署且「誰可以存取」設為「所有人」。');
+    }
+    const txt = await res.text();
+    let data;
+    try {
+      data = JSON.parse(txt);
+    } catch (e) {
+      throw new Error('GAS 回傳格式異常（請確認已貼上新版 Code.gs 並將部署存取權設為「所有人」）。');
+    }
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || 'GAS 回溯重算失敗');
+    }
+    return apiGetDashboard();
+  }
+
   // ---- Expose google.script.run compatible bridge ----
   const handlers = {
     getDashboardData: apiGetDashboard,
@@ -723,9 +768,7 @@
     reconcileCashAccount: apiReconcileCash,
     saveMemberTargets: apiSaveTargets,
     saveMemberGroups: apiSaveGroups,
-    rebuildSnapshotsFrom: function () {
-      return Promise.reject(new Error('回溯重算歷史收盤價需呼叫 Yahoo Finance，請使用原 Google Apps Script 網址執行一次，或等待每日 07:00 / 14:45 自動排程。'));
-    },
+    rebuildSnapshotsFrom: apiRebuildSnapshots,
   };
 
   function makeRunner() {

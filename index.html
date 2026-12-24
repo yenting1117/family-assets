@@ -634,14 +634,18 @@
           <span id="pwaSignInBtnText">使用 Google 帳號登入</span>
         </button>
         <details id="pwaCfgDetails" open style="order:4;">
-          <summary>連線設定（Client ID / 試算表 ID）</summary>
+          <summary>連線設定（Client ID / 試算表 ID / GAS 網址）</summary>
           <div class="form-field" style="margin-bottom:10px;">
             <label>Google OAuth Client ID（僅存在本裝置）</label>
             <input type="text" id="pwaClientId" placeholder="xxxx.apps.googleusercontent.com" />
           </div>
-          <div class="form-field" style="margin-bottom:0;">
+          <div class="form-field" style="margin-bottom:10px;">
             <label>Google Sheets 網址或試算表 ID（僅存在本裝置）</label>
             <input type="text" id="pwaSheetId" placeholder="貼上 docs.google.com/spreadsheets/d/... 網址" />
+          </div>
+          <div class="form-field" style="margin-bottom:0;">
+            <label>GAS 網址（選填，供「回溯重算快照」使用）</label>
+            <input type="text" id="pwaGasUrl" placeholder="https://script.google.com/macros/s/.../exec" onchange="if(window.pwaSaveGasUrl)pwaSaveGasUrl(this.value)" />
           </div>
         </details>
       </div>
