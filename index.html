@@ -903,12 +903,18 @@
             <strong id="calMonthLabel"></strong>
             <button class="btn btn-sm" onclick="shiftCalMonth(1)">下個月 ▶</button>
           </div>
-          <div style="display:flex;gap:12px;font-size:11px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap;">
-            <span><i class="dot" style="background:#f87171"></i> 淨值增加</span>
-            <span><i class="dot" style="background:#4ade80"></i> 淨值減少</span>
-            <span><i class="dot" style="background:#a5b4fc"></i> 買賣交易</span>
-            <span><i class="dot" style="background:#e2c08d"></i> 配息</span>
-            <span><i class="dot" style="background:#7dd3fc"></i> 交割日</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <div style="display:flex;gap:10px;font-size:11px;color:var(--muted);flex-wrap:wrap;">
+              <span><i class="dot" style="background:#f87171"></i> <span id="calLegendUp">單日獲利</span></span>
+              <span><i class="dot" style="background:#4ade80"></i> <span id="calLegendDown">單日虧損</span></span>
+              <span><i class="dot" style="background:#a5b4fc"></i> 買賣交易</span>
+              <span><i class="dot" style="background:#e2c08d"></i> 配息</span>
+              <span><i class="dot" style="background:#7dd3fc"></i> 交割日</span>
+            </div>
+            <div class="range-group" id="calModeGroup">
+              <button type="button" class="range-btn active" data-mode="PNL" onclick="setCalMode('PNL')">單日損益</button>
+              <button type="button" class="range-btn" data-mode="ASSETS" onclick="setCalMode('ASSETS')">總資產變化</button>
+            </div>
           </div>
           <div class="cal-grid" id="calGrid"></div>
         </div>
@@ -3465,6 +3471,25 @@
       renderCalendar();
     }
 
+    let calDisplayMode = 'PNL';
+    let selectedCalDate = '';
+
+    function setCalMode(mode) {
+      calDisplayMode = (mode === 'ASSETS') ? 'ASSETS' : 'PNL';
+      document.querySelectorAll('#calModeGroup .range-btn').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.mode === calDisplayMode);
+      });
+      const upEl = document.getElementById('calLegendUp');
+      const dnEl = document.getElementById('calLegendDown');
+      if (upEl) upEl.textContent = calDisplayMode === 'PNL' ? '單日獲利' : '總資產增加';
+      if (dnEl) dnEl.textContent = calDisplayMode === 'PNL' ? '單日虧損' : '總資產減少';
+      renderCalendar();
+      if (selectedCalDate) {
+        const cell = document.querySelector('#calGrid .cal-cell[data-date="' + selectedCalDate + '"]');
+        showCalDetail(selectedCalDate, cell);
+      }
+    }
+
     function renderCalendar() {
       document.getElementById('calMonthLabel').textContent = calYear + ' 年 ' + (calMonth + 1) + ' 月';
       const grid = document.getElementById('calGrid');
@@ -3477,7 +3502,13 @@
       for (let i = 0; i < snaps.length; i++) {
         snapByDate[snaps[i].date] = snaps[i];
         if (i > 0) {
-          diffByDate[snaps[i].date] = snaps[i].totalAssetsTwd - snaps[i - 1].totalAssetsTwd;
+          if (calDisplayMode === 'PNL') {
+            const curPnl = (snaps[i].totalAssetsTwd || 0) - (snaps[i].principalTwd || 0);
+            const prevPnl = (snaps[i - 1].totalAssetsTwd || 0) - (snaps[i - 1].principalTwd || 0);
+            diffByDate[snaps[i].date] = curPnl - prevPnl;
+          } else {
+            diffByDate[snaps[i].date] = snaps[i].totalAssetsTwd - snaps[i - 1].totalAssetsTwd;
+          }
         }
       }
 
@@ -3506,7 +3537,7 @@
         if (evs.some(function (e) { return e.type === 'DIVIDEND' || e.type === 'INTEREST'; })) dots.push('#e2c08d');
         if (evs.some(function (e) { return e.type === 'SETTLEMENT'; })) dots.push('#7dd3fc');
 
-        html += '<div class="cal-cell" style="background:' + bg + ';" onclick="showCalDetail(\'' + ds + '\', this)">' +
+        html += '<div class="cal-cell" data-date="' + ds + '" style="background:' + bg + ';" onclick="showCalDetail(\'' + ds + '\', this)">' +
           '<div class="cal-day"><span>' + d + '</span><span class="cal-dots">' +
           dots.map(function (c) { return '<span class="cal-dot" style="background:' + c + '"></span>'; }).join('') +
           '</span></div>' + valHtml + '</div>';
@@ -3527,6 +3558,7 @@
     }
 
     function showCalDetail(dateStr, el) {
+      selectedCalDate = dateStr;
       document.querySelectorAll('.cal-cell.selected').forEach(function (c) { c.classList.remove('selected'); });
       if (el) el.classList.add('selected');
       document.getElementById('calDetailTitle').textContent = dateStr + ' 明細（' + memberName(selectedMember) + '）';
@@ -3541,12 +3573,19 @@
 
       let html = '';
       if (snap) {
-        const diff = prev ? snap.totalAssetsTwd - prev.totalAssetsTwd : 0;
-        const cls = diff >= 0 ? 'up' : 'down';
+        const assetDiff = prev ? snap.totalAssetsTwd - prev.totalAssetsTwd : 0;
+        const prinDiff = prev ? ((snap.principalTwd || 0) - (prev.principalTwd || 0)) : 0;
+        const pnlDiff = assetDiff - prinDiff;
+        const pnlCls = pnlDiff >= 0 ? 'up' : 'down';
+        const assetCls = assetDiff >= 0 ? 'up' : 'down';
+        const prinHint = Math.abs(prinDiff) >= 1 ? '（含本金變動 ' + fmtMoney(prinDiff, true) + '）' : '';
         html += '<div style="padding:12px;background:var(--surface-alt);border-radius:10px;margin-bottom:12px;">' +
           '<div style="font-size:12px;color:var(--muted);">當日總資產</div>' +
           '<div style="font-size:20px;font-weight:700;">' + fmtMoney(snap.totalAssetsTwd) + '</div>' +
-          (prev ? '<div class="' + cls + '" style="font-size:13px;font-weight:600;">較前一日 ' + fmtMoney(diff, true) + '</div>' : '') +
+          (prev
+            ? '<div class="' + pnlCls + '" style="font-size:13px;font-weight:600;margin-top:4px;">單日純損益 ' + fmtMoney(pnlDiff, true) + '</div>' +
+              '<div style="font-size:12px;color:var(--muted);margin-top:2px;">總資產較前一日 <span class="' + assetCls + '" style="font-weight:600;">' + fmtMoney(assetDiff, true) + '</span>' + prinHint + '</div>'
+            : '') +
           '</div>';
       } else {
         html += '<p style="color:var(--muted);">此日期尚無每日資產快照。</p>';
