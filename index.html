@@ -435,6 +435,18 @@
       min-width: 0; max-width: 100%;
     }
     .form-field input:not([type="checkbox"]):not([type="radio"]), .form-field select { width: 100%; }
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      box-sizing: border-box;
+      max-width: 100%;
+      min-height: 38px;
+      text-align: left;
+    }
+    .form-field input[type="date"] {
+      display: block;
+      width: 100%;
+    }
     input::placeholder { color: var(--disabled); }
     input:disabled, select:disabled { color: var(--disabled); background: rgba(255,255,255,0.03); }
     .fab {
@@ -511,8 +523,8 @@
       .kpi-value { font-size: 17px; }
       .hero-card { padding: 15px 16px; border-radius: 15px; }
       .hero-val { font-size: 24px; }
-      .grid-2 { grid-template-columns: 1fr; gap: 12px; }
-      .form-grid { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
       .cal-cell { min-height: 56px; padding: 4px; }
       .cal-val { font-size: 10px; }
       .desktop-table { display: none; }
@@ -1042,10 +1054,6 @@
             <label>成交／交易日期</label>
             <input type="date" id="fDate" required onchange="autoSetSettlementDate()" />
           </div>
-          <div class="form-field settle-only">
-            <label>交割日期（T+1 / T+2）</label>
-            <input type="date" id="fSettleDate" />
-          </div>
 
           <!-- Stock fields -->
           <div class="form-field stock-only">
@@ -1059,6 +1067,10 @@
               <option value="US">美股 (US / USD)</option>
               <option value="UK">英股 (UK / USD)</option>
             </select>
+          </div>
+          <div class="form-field settle-only">
+            <label id="lblSettleDate">交割日期（自動 T+2）</label>
+            <input type="date" id="fSettleDate" oninput="onManualSettleDate()" onchange="onManualSettleDate()" />
           </div>
           <div class="form-field stock-only">
             <label>股票代號（如 2330、VOO、VWRA）</label>
@@ -3955,15 +3967,27 @@
 
     // ---- Modal Helpers ----
     let editingTxId = '';
+    let settleDateManuallyEdited = false;
+
+    function fmtLocalDate(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function onManualSettleDate() {
+      settleDateManuallyEdited = true;
+      const lbl = document.getElementById('lblSettleDate');
+      if (lbl) lbl.textContent = '交割日期（已手動調整）';
+    }
 
     function openTxModal() {
       editingTxId = '';
+      settleDateManuallyEdited = false;
       const tTitle = document.getElementById('txModalTitle');
       const tBtn = document.getElementById('txSubmitBtn');
       if (tTitle) tTitle.textContent = '新增交易／資金紀錄';
       if (tBtn) tBtn.textContent = '儲存紀錄';
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = fmtLocalDate(new Date());
       document.getElementById('txForm').reset();
       document.getElementById('fDate').value = today;
 
@@ -4022,7 +4046,10 @@
 
       updateTxFormFields();
       // 保留該筆原始的交割日與實際資金異動金額，不被自動重算覆蓋
+      settleDateManuallyEdited = true;
       document.getElementById('fSettleDate').value = tx.settlementDate || tx.date || '';
+      const lblS = document.getElementById('lblSettleDate');
+      if (lblS) lblS.textContent = '交割日期（原紀錄日期）';
       document.getElementById('fCashAmount').value = tx.cashAmount !== undefined && tx.cashAmount !== null ? tx.cashAmount : '';
       document.getElementById('txModal').classList.add('open');
     }
@@ -4089,6 +4116,7 @@
       if (opt && opt.dataset.defcash) {
         document.getElementById('fCashAcc').value = opt.dataset.defcash;
       }
+      autoSetSettlementDate();
     }
 
     function updateTxFormFields() {
@@ -4116,6 +4144,7 @@
         document.getElementById('fToMember').value = document.getElementById('fMember').value;
         refreshToAccountDropdown();
       }
+      autoSetSettlementDate();
       autoCalcCashAmount();
     }
 
@@ -4123,10 +4152,22 @@
       const dateStr = document.getElementById('fDate').value;
       const type = document.getElementById('fType').value;
       const market = document.getElementById('fMarket').value;
-      if (!dateStr) return;
+      if (type === 'BUY' || type === 'SELL' || type === 'DIVIDEND' || type === 'INIT_HOLDING') {
+        document.getElementById('fTxCurrency').value = market === 'TW' ? 'TWD' : 'USD';
+      }
+      if (!dateStr || settleDateManuallyEdited) return;
 
+      const lbl = document.getElementById('lblSettleDate');
       if (type === 'BUY' || type === 'SELL') {
-        const addDays = market === 'TW' ? 2 : 1;
+        // 國泰 / 富邦 / 元大交割規則（跳過週六、週日；遇國定假日可手動調整並鎖定）：
+        // 台股 (TW)：買 T+2、賣 T+2
+        // 美股 (US)：買 T+1、賣 T+2
+        // 英股 (UK)：買 T+2、賣 T+3（比美股多 1 營業日）
+        let addDays = 2;
+        if (market === 'TW') addDays = 2;
+        else if (market === 'US') addDays = (type === 'SELL' ? 2 : 1);
+        else if (market === 'UK') addDays = (type === 'SELL' ? 3 : 2);
+
         const d = new Date(dateStr + 'T00:00:00');
         let added = 0;
         while (added < addDays) {
@@ -4134,10 +4175,11 @@
           const dow = d.getDay();
           if (dow !== 0 && dow !== 6) added++;
         }
-        document.getElementById('fSettleDate').value = d.toISOString().slice(0, 10);
-        document.getElementById('fTxCurrency').value = market === 'TW' ? 'TWD' : 'USD';
+        document.getElementById('fSettleDate').value = fmtLocalDate(d);
+        if (lbl) lbl.textContent = '交割日期（自動 T+' + addDays + '）';
       } else {
         document.getElementById('fSettleDate').value = dateStr;
+        if (lbl) lbl.textContent = '交割日期';
       }
     }
 
