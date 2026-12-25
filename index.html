@@ -423,16 +423,18 @@
     .modal {
       background: var(--surface-elevated); border: 1px solid var(--border-strong);
       width: 100%; max-width: 520px; max-height: 90vh;
-      overflow-y: auto; border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      overflow-y: auto; overflow-x: hidden; border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
     }
-    .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .form-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .form-field.full { grid-column: 1 / -1; }
     label { font-size: 12px; font-weight: 600; color: var(--muted); }
     input, select {
       padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px;
       font-size: 14px; background: var(--surface); color: var(--text);
+      min-width: 0; max-width: 100%;
     }
+    .form-field input:not([type="checkbox"]):not([type="radio"]), .form-field select { width: 100%; }
     input::placeholder { color: var(--disabled); }
     input:disabled, select:disabled { color: var(--disabled); background: rgba(255,255,255,0.03); }
     .fab {
@@ -1226,7 +1228,7 @@
             <strong style="font-size:13px;" id="tL2Title">第 2 層：投資市場配置（占投資總額，總和需 100%）</strong>
             <span id="sumL2" style="font-size:12px;font-weight:700;"></span>
           </div>
-          <div id="tL2Inputs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <div id="tL2Inputs" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
             <div class="form-field">
               <label>台股 (TW) %</label>
               <input type="number" id="tL2TW" step="0.1" min="0" max="100" oninput="updateTargetSums()" />
@@ -3218,9 +3220,9 @@
             a.name + ' <span style="color:var(--muted);">(' + (a.category === 'CASH' ? '現金' : '證券') + ')</span></label>';
         }).join('');
         return '<div style="padding:12px;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;margin-bottom:10px;">' +
-          '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">' +
-          '<input type="text" value="' + g.name + '" placeholder="群組名稱（如：國泰組、富邦組）" oninput="editGroupRows[' + idx + '].name=this.value.trim()" style="flex:1;padding:6px 10px;font-size:13px;font-weight:600;" />' +
-          '<button type="button" class="btn btn-sm" onclick="editGroupRows.splice(' + idx + ',1);renderGroupEditor()">刪除群組</button></div>' +
+          '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;width:100%;max-width:100%;">' +
+          '<input type="text" value="' + g.name + '" placeholder="群組名稱（如：國泰組、富邦組）" oninput="editGroupRows[' + idx + '].name=this.value.trim()" style="flex:1 1 0%;min-width:0;width:0;padding:6px 10px;font-size:13px;font-weight:600;" />' +
+          '<button type="button" class="btn btn-sm" style="flex-shrink:0;" onclick="editGroupRows.splice(' + idx + ',1);renderGroupEditor()">刪除群組</button></div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + (checks || '<span style="font-size:12px;color:var(--muted);">尚無帳戶</span>') + '</div></div>';
       }).join('');
     }
@@ -3331,12 +3333,12 @@
         const rowsHtml = editL3Rows[mkt].map(function (r, idx) {
           const isOther = r.symbol === 'OTHER' || r.symbol === '其他';
           const leftInput = isOther
-            ? '<input type="text" value="其他（零散個股）" readonly style="flex:1;padding:5px 8px;font-size:13px;background:var(--surface-alt);color:var(--muted);font-weight:600;" />'
-            : '<input type="text" value="' + r.symbol + '" placeholder="代號如 006208" oninput="editL3Rows[\'' + mkt + '\'][' + idx + '].symbol=this.value.trim().toUpperCase()" style="flex:1;padding:5px 8px;font-size:13px;" />';
-          return '<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;">' +
+            ? '<input type="text" value="其他（零散個股）" readonly style="flex:1 1 0%;min-width:0;width:0;padding:5px 8px;font-size:13px;background:var(--surface-alt);color:var(--muted);font-weight:600;" />'
+            : '<input type="text" value="' + r.symbol + '" placeholder="代號如 006208" oninput="editL3Rows[\'' + mkt + '\'][' + idx + '].symbol=this.value.trim().toUpperCase()" style="flex:1 1 0%;min-width:0;width:0;padding:5px 8px;font-size:13px;" />';
+          return '<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;width:100%;max-width:100%;">' +
             leftInput +
-            '<input type="number" step="0.1" min="0" max="100" value="' + r.pct + '" oninput="editL3Rows[\'' + mkt + '\'][' + idx + '].pct=Number(this.value)||0;updateTargetSums()" style="width:90px;padding:5px 8px;font-size:13px;" /><span>%</span>' +
-            '<button type="button" class="btn btn-sm" onclick="editL3Rows[\'' + mkt + '\'].splice(' + idx + ',1);renderL3Editor();updateTargetSums()">✕</button></div>';
+            '<input type="number" step="0.1" min="0" max="100" value="' + r.pct + '" oninput="editL3Rows[\'' + mkt + '\'][' + idx + '].pct=Number(this.value)||0;updateTargetSums()" style="width:72px;min-width:0;flex-shrink:0;text-align:right;padding:5px 8px;font-size:13px;" /><span style="flex-shrink:0;font-size:12px;color:var(--muted);">%</span>' +
+            '<button type="button" class="btn btn-sm" style="flex-shrink:0;" onclick="editL3Rows[\'' + mkt + '\'].splice(' + idx + ',1);renderL3Editor();updateTargetSums()">✕</button></div>';
         }).join('');
         return '<div style="margin-bottom:10px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap;">' +
