@@ -296,7 +296,10 @@
       'Targets!A2:G500',
     ];
     const qs = ranges.map(function (r) { return 'ranges=' + encodeURIComponent(r); }).join('&');
-    const json = await sheetsFetch('/values:batchGet?' + qs + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING');
+    const [json, repJson] = await Promise.all([
+      sheetsFetch('/values:batchGet?' + qs + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING'),
+      sheetsFetch('/values/' + encodeURIComponent('Monthly_Reports!A2:Z500') + '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING').catch(function () { return { values: [] }; }),
+    ]);
     const vr = json.valueRanges || [];
     const getRows = function (idx) { return (vr[idx] && vr[idx].values) || []; };
     return {
@@ -307,6 +310,7 @@
       txRows: getRows(4),
       snapRows: getRows(5),
       targetRows: getRows(6),
+      reportRows: (repJson && repJson.values) || [],
     };
   }
 
@@ -604,6 +608,39 @@
       s.unrealizedPnlPct = ic > 0 ? (s.unrealizedPnlTwd / ic) * 100 : 0;
     });
 
+    const monthlyReports = (raw.reportRows || [])
+      .filter(function (r) { return r[0] && r[1]; })
+      .map(function (r) {
+        return {
+          period: String(r[0]).trim(),
+          memberId: String(r[1]).trim(),
+          startAssets: numVal(r[2]),
+          endAssets: numVal(r[3]),
+          startInvest: numVal(r[4]),
+          endInvest: numVal(r[5]),
+          endCash: numVal(r[6]),
+          endTw: numVal(r[7]),
+          endUs: numVal(r[8]),
+          endUk: numVal(r[9]),
+          netPrincipal: numVal(r[10]),
+          pnlTwd: numVal(r[11]),
+          totalRoiPct: numVal(r[12]),
+          investRoiPct: numVal(r[13]),
+          realizedPnl: numVal(r[14]),
+          unrealizedDelta: numVal(r[15]),
+          dividendTwd: numVal(r[16]),
+          interestTwd: numVal(r[17]),
+          feeTwd: numVal(r[18]),
+          usdStart: numVal(r[19]),
+          usdEnd: numVal(r[20]),
+          bench0050Pct: r[21] !== '' && r[21] !== undefined && r[21] !== null ? Number(r[21]) : null,
+          benchVooPct: r[22] !== '' && r[22] !== undefined && r[22] !== null ? Number(r[22]) : null,
+          notes: String(r[23] || ''),
+          archivedAt: String(r[24] || ''),
+          benchVtPct: r[25] !== '' && r[25] !== undefined && r[25] !== null ? Number(r[25]) : null,
+        };
+      });
+
     return {
       user: { email: email, canEdit: true },
       settings: settings, fx: fx, members: members, accounts: accounts,
@@ -611,7 +648,8 @@
       cashAccountsByMember: cashAccountsByMember, dividendsByMember: divs,
       interestByMember: ints, snapshots: snapshots,
       transactions: transactions.slice().reverse(), calendarEvents: calEvents,
-      targets: targets, prices: prices, lastRefreshed: fmtDateTimeNow(),
+      targets: targets, prices: prices, monthlyReports: monthlyReports,
+      lastRefreshed: fmtDateTimeNow(),
     };
   }
 
@@ -772,6 +810,79 @@
     return apiGetDashboard();
   }
 
+  const MONTHLY_REPORT_HEADERS = [
+    'Period', 'MemberID', 'StartAssets', 'EndAssets', 'StartInvest', 'EndInvest',
+    'EndCash', 'EndTW', 'EndUS', 'EndUK', 'NetPrincipal', 'PnlTwd',
+    'TotalRoiPct', 'InvestRoiPct', 'RealizedPnl', 'UnrealizedDelta',
+    'DividendTwd', 'InterestTwd', 'FeeTwd', 'UsdStart', 'UsdEnd',
+    'Bench0050Pct', 'BenchVooPct', 'Notes', 'ArchivedAt', 'BenchVtPct',
+  ];
+
+  async function ensureMonthlyReportsSheet() {
+    const meta = await sheetsFetch('?fields=sheets.properties');
+    const exists = (meta.sheets || []).some(function (s) { return s.properties.title === 'Monthly_Reports'; });
+    if (!exists) {
+      await sheetsFetch(':batchUpdate', {
+        method: 'POST',
+        body: JSON.stringify({ requests: [{ addSheet: { properties: { title: 'Monthly_Reports' } } }] }),
+      });
+      await sheetsFetch('/values/' + encodeURIComponent('Monthly_Reports!A1:Z1') + '?valueInputOption=RAW', {
+        method: 'PUT', body: JSON.stringify({ values: [MONTHLY_REPORT_HEADERS] }),
+      });
+    }
+  }
+
+  async function apiSaveReportNote(p) {
+    if (!p || !p.period || !p.memberId) throw new Error('缺少期別或成員資訊');
+    await ensureMonthlyReportsSheet();
+    const res = await sheetsFetch('/values/' + encodeURIComponent('Monthly_Reports!A2:B500') + '?valueRenderOption=UNFORMATTED_VALUE');
+    const rows = (res && res.values) || [];
+    const idx = rows.findIndex(function (r) {
+      return String(r[0] || '').trim() === String(p.period).trim() && String(r[1] || '').trim() === String(p.memberId).trim();
+    });
+    const noteText = String(p.notes || '');
+    if (idx >= 0) {
+      const rowNum = idx + 2;
+      await sheetsFetch('/values/' + encodeURIComponent('Monthly_Reports!X' + rowNum) + '?valueInputOption=RAW', {
+        method: 'PUT', body: JSON.stringify({ values: [[noteText]] }),
+      });
+    } else {
+      const emptyRow = new Array(26).fill('');
+      emptyRow[0] = String(p.period).trim();
+      emptyRow[1] = String(p.memberId).trim();
+      emptyRow[23] = noteText;
+      await sheetsFetch('/values/' + encodeURIComponent('Monthly_Reports!A:Z') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', {
+        method: 'POST', body: JSON.stringify({ values: [emptyRow] }),
+      });
+    }
+    return apiGetDashboard();
+  }
+
+  async function apiArchiveMonthlyReport(ymStr) {
+    const cfg = getCfg();
+    if (!ymStr || !/^\d{4}-\d{2}$/.test(ymStr)) throw new Error('請指定正確月份（YYYY-MM）');
+    if (cfg.gasUrl && cfg.sheetId) {
+      const sep = cfg.gasUrl.indexOf('?') >= 0 ? '&' : '?';
+      const url = cfg.gasUrl + sep +
+        'action=archiveMonth&sheetId=' + encodeURIComponent(cfg.sheetId) +
+        '&period=' + encodeURIComponent(ymStr);
+      let res;
+      try {
+        res = await fetch(url, { method: 'GET', redirect: 'follow' });
+      } catch (e) {
+        throw new Error('無法連線到 GAS 網址，請確認 Apps Script 已重新部署。');
+      }
+      const txt = await res.text();
+      let data;
+      try { data = JSON.parse(txt); } catch (e) {
+        throw new Error('GAS 回傳格式異常（請確認已更新貼上最新版 Code.gs 並部署新版本）。');
+      }
+      if (!data || !data.ok) throw new Error((data && data.error) || '月報結算失敗');
+      return apiGetDashboard();
+    }
+    throw new Error('請先點右上角「帳號 → 連線設定」填入您的 GAS 網址，以便結算封存月報並同步抓取 0050／VOO 大盤基準。');
+  }
+
   // ---- Expose google.script.run compatible bridge ----
   const handlers = {
     getDashboardData: apiGetDashboard,
@@ -792,6 +903,8 @@
     saveMemberTargets: apiSaveTargets,
     saveMemberGroups: apiSaveGroups,
     rebuildSnapshotsFrom: apiRebuildSnapshots,
+    saveReportNote: apiSaveReportNote,
+    archiveMonthlyReport: apiArchiveMonthlyReport,
   };
 
   function makeRunner() {

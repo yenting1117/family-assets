@@ -11,7 +11,7 @@
   <link rel="icon" type="image/jpeg" href="./icon.jpg" />
   <link rel="apple-touch-icon" href="./icon.jpg" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./sheets-adapter.js?v=20261224b"></script>
+  <script src="./sheets-adapter.js?v=20270101b"></script>
   <title>家庭資產總覽 | Family Asset Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
@@ -415,6 +415,19 @@
     .sd-row-right { text-align: right; flex-shrink: 0; font-variant-numeric: tabular-nums; }
     .sd-row-main { font-size: 13px; font-weight: 700; color: var(--text); }
     .sd-row-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    /* Reports Tab */
+    .rep-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 820px) { .rep-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+    .rep-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
+    .rep-kpi-lbl { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .rep-kpi-val { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .rep-kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+    .rep-kv-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .rep-kv-row:last-child { border-bottom: none; }
+    .rep-kv-lbl { color: var(--muted); }
+    .rep-kv-val { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+    .rep-note-box { width: 100%; min-height: 92px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.55; resize: vertical; }
+    .rep-note-box::placeholder { color: var(--disabled); }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); z-index: 60;
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -498,18 +511,18 @@
       .nav-tabs { display: none; }
       .bottom-nav {
         display: grid;
-        grid-template-columns: 1.25fr repeat(5, 1fr);
+        grid-template-columns: 1.28fr repeat(6, minmax(0, 1fr));
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
         background: rgba(24, 24, 24, 0.96); backdrop-filter: blur(12px);
         border-top: 1px solid var(--border);
-        padding: 9px 12px max(20px, env(safe-area-inset-bottom, 20px));
-        gap: 4px;
+        padding: 9px 8px max(20px, env(safe-area-inset-bottom, 20px));
+        gap: 3px;
         transform: translate3d(0, 0, 0);
         -webkit-transform: translate3d(0, 0, 0);
       }
       .bnav-btn {
-        background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600;
-        padding: 10px 2px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        background: none; border: none; color: var(--muted); font-size: 11.5px; font-weight: 600;
+        padding: 10px 1px; cursor: pointer; display: flex; align-items: center; justify-content: center;
         border-radius: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
       .bnav-btn.bnav-member {
@@ -731,6 +744,7 @@
       <button class="nav-tab" data-tab="calendar" onclick="switchTab('calendar')">損益與投資月曆</button>
       <button class="nav-tab" data-tab="transactions" onclick="switchTab('transactions')">交易紀錄</button>
       <button class="nav-tab" data-tab="rebalance" onclick="switchTab('rebalance')">再平衡</button>
+      <button class="nav-tab" data-tab="reports" onclick="switchTab('reports')">報表</button>
     </div>
 
     <!-- TAB 1: OVERVIEW -->
@@ -988,6 +1002,30 @@
         <div id="txMobileList" class="mobile-list"></div>
       </div>
     </section>
+
+    <!-- TAB 6: MONTHLY / HALF-YEAR / YEARLY REPORTS -->
+    <section id="tab-reports" class="hidden">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head" style="margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 class="card-title" id="repMainTitle">資產財務報表</h2>
+            <span id="repStatusBadge" class="badge badge-neutral">即時試算</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <div class="range-group" id="repTypeGroup">
+              <button type="button" class="range-btn active" data-rtype="M" onclick="setReportType('M')">月報</button>
+              <button type="button" class="range-btn" data-rtype="H" onclick="setReportType('H')">半年報</button>
+              <button type="button" class="range-btn" data-rtype="Y" onclick="setReportType('Y')">年報</button>
+            </div>
+            <select id="repPeriodSelect" onchange="setReportPeriod(this.value)" style="font-size:12px;padding:4px 8px;"></select>
+            <button type="button" class="btn btn-sm" id="btnArchiveMonth" onclick="triggerArchiveCurrentMonth()">結算／重算本月</button>
+          </div>
+        </div>
+        <div id="repPeriodDesc" style="font-size:12px;color:var(--muted);"></div>
+      </div>
+
+      <div id="repContent"></div>
+    </section>
   </main>
 
   <div class="member-popover" id="memberPopover"></div>
@@ -998,7 +1036,8 @@
     <button class="bnav-btn" data-tab="holdings" onclick="switchTab('holdings')">持股</button>
     <button class="bnav-btn" data-tab="calendar" onclick="switchTab('calendar')">月曆</button>
     <button class="bnav-btn" data-tab="transactions" onclick="switchTab('transactions')">紀錄</button>
-    <button class="bnav-btn" data-tab="rebalance" onclick="switchTab('rebalance')">再平衡</button>
+    <button class="bnav-btn" data-tab="rebalance" onclick="switchTab('rebalance')">平衡</button>
+    <button class="bnav-btn" data-tab="reports" onclick="switchTab('reports')">報表</button>
   </nav>
 
   <button class="fab" id="fabAddTx" onclick="openTxModal()">＋ 記一筆</button>
@@ -1629,11 +1668,12 @@
       document.querySelectorAll('.nav-tab, .bnav-btn').forEach(function (el) {
         el.classList.toggle('active', el.dataset.tab === tab);
       });
-      ['overview', 'holdings', 'rebalance', 'calendar', 'transactions'].forEach(function (t) {
+      ['overview', 'holdings', 'rebalance', 'calendar', 'transactions', 'reports'].forEach(function (t) {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
       });
       if (tab === 'calendar') renderCalendar();
       if (tab === 'rebalance') renderRebalance();
+      if (tab === 'reports') renderReports();
       window.scrollTo(0, 0);
     }
 
@@ -1769,6 +1809,7 @@
       renderTransactions();
       if (activeTab === 'rebalance') renderRebalance();
       if (activeTab === 'calendar') renderCalendar();
+      if (activeTab === 'reports') renderReports();
     }
 
     function renderMemberBar() {
@@ -3963,6 +4004,557 @@
         const shEl = document.getElementById('fShares');
         if (shEl) shEl.focus();
       }, 60);
+    }
+
+    // =========================================================================
+    // TAB 6: MONTHLY / HALF-YEAR / YEARLY REPORTS (月報 / 半年報 / 年報)
+    // =========================================================================
+    let repType = 'M'; // 'M' | 'H' | 'Y'
+    let repPeriod = '';
+
+    function setReportType(t) {
+      repType = t;
+      repPeriod = '';
+      document.querySelectorAll('#repTypeGroup .range-btn').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.rtype === t);
+      });
+      renderReports();
+    }
+
+    function setReportPeriod(p) {
+      repPeriod = p;
+      renderReports();
+    }
+
+    function getReportPeriodRange(type, key) {
+      if (type === 'M') {
+        const parts = key.split('-');
+        const y = Number(parts[0]), m = Number(parts[1]);
+        const lastD = new Date(y, m, 0).getDate();
+        return { start: key + '-01', end: key + '-' + String(lastD).padStart(2, '0'), months: [key], label: y + ' 年 ' + m + ' 月月報' };
+      }
+      if (type === 'H') {
+        const parts = key.split('-');
+        const y = Number(parts[0]), h = parts[1];
+        const ms = h === 'H1' ? ['01','02','03','04','05','06'] : ['07','08','09','10','11','12'];
+        const start = y + '-' + ms[0] + '-01';
+        const end = h === 'H1' ? (y + '-06-30') : (y + '-12-31');
+        return { start: start, end: end, months: ms.map(function (mm) { return y + '-' + mm; }), label: y + ' 年' + (h === 'H1' ? '上半年報 (H1)' : '下半年報 (H2)') };
+      }
+      const y = Number(key.split('-')[0]);
+      const ms = ['01','02','03','04','05','06','07','08','09','10','11','12'].map(function (mm) { return y + '-' + mm; });
+      return { start: y + '-01-01', end: y + '-12-31', months: ms, label: y + ' 年度總報表' };
+    }
+
+    function getAvailableReportPeriods(type) {
+      const mSet = {};
+      (APP_DATA.snapshots || []).forEach(function (s) { if (s.date && s.date.length >= 7) mSet[s.date.slice(0, 7)] = true; });
+      (APP_DATA.monthlyReports || []).forEach(function (r) { if (r.period && /^\d{4}-\d{2}$/.test(r.period)) mSet[r.period] = true; });
+      const months = Object.keys(mSet).sort().reverse();
+      if (!months.length) {
+        const now = new Date();
+        months.push(now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0'));
+      }
+      if (type === 'M') {
+        return months.map(function (ym) { return { key: ym, label: ym }; });
+      }
+      if (type === 'H') {
+        const hSet = {};
+        months.forEach(function (ym) {
+          const y = ym.slice(0, 4), m = Number(ym.slice(5, 7));
+          hSet[y + '-' + (m <= 6 ? 'H1' : 'H2')] = true;
+        });
+        return Object.keys(hSet).sort().reverse().map(function (hk) {
+          return { key: hk, label: hk.replace('-H1', ' 上半年 (H1)').replace('-H2', ' 下半年 (H2)') };
+        });
+      }
+      const ySet = {};
+      months.forEach(function (ym) { ySet[ym.slice(0, 4) + '-Y'] = true; });
+      return Object.keys(ySet).sort().reverse().map(function (yk) {
+        return { key: yk, label: yk.slice(0, 4) + ' 全年' };
+      });
+    }
+
+    function findArchivedReport(periodKey, memberId) {
+      return (APP_DATA.monthlyReports || []).find(function (r) {
+        return r.period === periodKey && r.memberId === memberId;
+      }) || null;
+    }
+
+    function computeMemberPeriodMetrics(memberId, startStr, endStr, periodKey, useArchivedIfMonthly) {
+      const fxUsd = (APP_DATA.fx && APP_DATA.fx.USDTWD && APP_DATA.fx.USDTWD.price) || (APP_DATA.fx && APP_DATA.fx.usdTwd) || 32.5;
+      const fxJpy = (APP_DATA.fx && APP_DATA.fx.JPYTWD && APP_DATA.fx.JPYTWD.price) || (APP_DATA.fx && APP_DATA.fx.jpyTwd) || 0.212;
+      const fxGbp = (APP_DATA.fx && APP_DATA.fx.GBPTWD && APP_DATA.fx.GBPTWD.price) || (APP_DATA.fx && APP_DATA.fx.gbpTwd) || 41.0;
+      function toTwdApprox(amt, cur) {
+        const c = String(cur || 'TWD').toUpperCase();
+        if (c === 'USD') return amt * fxUsd;
+        if (c === 'JPY') return amt * fxJpy;
+        if (c === 'GBP') return amt * fxGbp;
+        return amt;
+      }
+
+      const mSnaps = (APP_DATA.snapshots || []).filter(function (s) { return s.memberId === memberId; });
+      const inRange = mSnaps.filter(function (s) { return s.date >= startStr && s.date <= endStr; });
+      const beforeRange = mSnaps.filter(function (s) { return s.date < startStr; });
+      const archived = useArchivedIfMonthly ? findArchivedReport(periodKey, memberId) : null;
+      const hasArchivedNums = archived && Boolean(archived.archivedAt);
+
+      const startSnap = beforeRange.length ? beforeRange[beforeRange.length - 1] : (inRange.length ? inRange[0] : null);
+      const endSnap = inRange.length ? inRange[inRange.length - 1] : null;
+
+      // 交易與資金流明細（永遠由 Transactions 精算，涵蓋筆數、買賣總額、存提款、股息、利息、手續費）
+      let buyTwd = 0, sellTwd = 0, netBuyTwd = 0, depTwd = 0, wdTwd = 0, divTwd = 0, intTwd = 0, feeTwd = 0, txCount = 0;
+      const divBySym = {};
+      (APP_DATA.transactions || []).forEach(function (t) {
+        if (!t.date || t.date < startStr || t.date > endStr) return;
+        const isSender = (memberId === 'ALL' || t.memberId === memberId);
+        const isReceiver = (memberId !== 'ALL' && t.toMemberId === memberId);
+        if (!isSender && !isReceiver) return;
+        txCount++;
+        const cTwd = toTwdApprox(Number(t.cashAmount) || 0, t.cashCurrency || t.txCurrency);
+        if (t.type === 'BUY' && isSender) {
+          buyTwd += cTwd; netBuyTwd += cTwd; feeTwd += toTwdApprox(Number(t.fee) || 0, t.txCurrency);
+        } else if (t.type === 'SELL' && isSender) {
+          sellTwd += cTwd; netBuyTwd -= cTwd; feeTwd += toTwdApprox(Number(t.fee) || 0, t.txCurrency);
+        } else if (t.type === 'INIT_HOLDING' && isSender) {
+          const ic = cTwd > 0 ? cTwd : toTwdApprox((Number(t.shares) || 0) * (Number(t.price) || 0), t.txCurrency);
+          netBuyTwd += ic;
+        } else if (t.type === 'DEPOSIT' && isSender) {
+          depTwd += cTwd;
+        } else if (t.type === 'WITHDRAW' && isSender) {
+          wdTwd += cTwd;
+        } else if (t.type === 'GIFT') {
+          if (memberId !== 'ALL') {
+            if (isSender) wdTwd += cTwd;
+            if (isReceiver) depTwd += toTwdApprox(Number(t.toAmount || t.cashAmount) || 0, t.toCurrency || t.cashCurrency);
+          }
+        } else if (t.type === 'DIVIDEND' && isSender) {
+          divTwd += cTwd;
+          const sym = t.symbol || '其他';
+          divBySym[sym] = (divBySym[sym] || 0) + cTwd;
+        } else if (t.type === 'INTEREST' && isSender) {
+          intTwd += cTwd;
+        }
+      });
+
+      const startAssets = hasArchivedNums ? archived.startAssets : (startSnap ? startSnap.totalAssetsTwd : 0);
+      const endAssets = hasArchivedNums ? archived.endAssets : (endSnap ? endSnap.totalAssetsTwd : 0);
+      const startInvest = hasArchivedNums ? archived.startInvest : (startSnap ? ((startSnap.stockTwTwd || 0) + (startSnap.stockUsInTwd || 0) + (startSnap.stockUkInTwd || 0)) : 0);
+      const endInvest = hasArchivedNums ? archived.endInvest : (endSnap ? ((endSnap.stockTwTwd || 0) + (endSnap.stockUsInTwd || 0) + (endSnap.stockUkInTwd || 0)) : 0);
+      const endCash = hasArchivedNums ? archived.endCash : (endSnap ? ((endSnap.cashTwd || 0) + (endSnap.cashUsdInTwd || 0)) : 0);
+      const endTw = hasArchivedNums ? archived.endTw : (endSnap ? (endSnap.stockTwTwd || 0) : 0);
+      const endUs = hasArchivedNums ? archived.endUs : (endSnap ? (endSnap.stockUsInTwd || 0) : 0);
+      const endUk = hasArchivedNums ? archived.endUk : (endSnap ? (endSnap.stockUkInTwd || 0) : 0);
+      const startCash = startSnap ? ((startSnap.cashTwd || 0) + (startSnap.cashUsdInTwd || 0)) : 0;
+      const startTw = startSnap ? (startSnap.stockTwTwd || 0) : 0;
+      const startUs = startSnap ? (startSnap.stockUsInTwd || 0) : 0;
+      const startUk = startSnap ? (startSnap.stockUkInTwd || 0) : 0;
+
+      const netPrincipal = hasArchivedNums ? archived.netPrincipal : (startSnap && endSnap ? ((endSnap.principalTwd || 0) - (startSnap.principalTwd || 0)) : (depTwd - wdTwd));
+      const pnlTwd = hasArchivedNums ? archived.pnlTwd : ((endAssets - startAssets) - netPrincipal);
+      const realizedPnl = hasArchivedNums ? archived.realizedPnl : (startSnap && endSnap ? ((endSnap.realizedPnlTwd || 0) - (startSnap.realizedPnlTwd || 0)) : 0);
+      const unrealDelta = hasArchivedNums ? archived.unrealizedDelta : (startSnap && endSnap ? ((endSnap.unrealizedPnlTwd || 0) - (startSnap.unrealizedPnlTwd || 0)) : 0);
+
+      const totalDenom = startAssets + netPrincipal * 0.5;
+      const totalRoiPct = hasArchivedNums ? archived.totalRoiPct : (totalDenom > 0 ? (pnlTwd / totalDenom) * 100 : 0);
+      const investPnl = realizedPnl + unrealDelta + divTwd;
+      const investDenom = startInvest + netBuyTwd * 0.5;
+      const investRoiPct = hasArchivedNums ? archived.investRoiPct : (investDenom > 0 ? (investPnl / investDenom) * 100 : 0);
+
+      const usdStart = hasArchivedNums && archived.usdStart > 0 ? archived.usdStart : (startSnap && startSnap.usdTwdRate > 0 ? startSnap.usdTwdRate : fxUsd);
+      const usdEnd = hasArchivedNums && archived.usdEnd > 0 ? archived.usdEnd : (endSnap && endSnap.usdTwdRate > 0 ? endSnap.usdTwdRate : fxUsd);
+      const avgUsdExposureTwd = ((startSnap ? ((startSnap.cashUsdInTwd || 0) + (startSnap.stockUsInTwd || 0) + (startSnap.stockUkInTwd || 0)) : 0) +
+        (endSnap ? ((endSnap.cashUsdInTwd || 0) + (endSnap.stockUsInTwd || 0) + (endSnap.stockUkInTwd || 0)) : 0)) / 2;
+      const fxChangePct = usdStart > 0 ? ((usdEnd - usdStart) / usdStart) * 100 : 0;
+      const estFxImpactTwd = usdStart > 0 ? (avgUsdExposureTwd * ((usdEnd - usdStart) / usdStart)) : 0;
+
+      // 風險指標：最大回撤 (Max Drawdown，以扣除本金後的累計淨值指數計算) + 最高/最低總資產日期
+      let maxDdPct = 0, ddPeakDate = '', ddTroughDate = '';
+      let highAssets = -Infinity, highDate = '', lowAssets = Infinity, lowDate = '';
+      if (inRange.length) {
+        let peakVal = -Infinity, curPeakDate = '';
+        inRange.forEach(function (sn) {
+          if (sn.totalAssetsTwd > highAssets) { highAssets = sn.totalAssetsTwd; highDate = sn.date; }
+          if (sn.totalAssetsTwd < lowAssets) { lowAssets = sn.totalAssetsTwd; lowDate = sn.date; }
+          const equityAdj = sn.totalAssetsTwd - ((sn.principalTwd || 0) - (startSnap ? (startSnap.principalTwd || 0) : 0));
+          if (equityAdj > peakVal) { peakVal = equityAdj; curPeakDate = sn.date; }
+          if (peakVal > 0) {
+            const dd = ((equityAdj - peakVal) / peakVal) * 100;
+            if (dd < maxDdPct) { maxDdPct = dd; ddPeakDate = curPeakDate; ddTroughDate = sn.date; }
+          }
+        });
+      }
+
+      return {
+        hasData: Boolean(endSnap || hasArchivedNums),
+        isArchived: Boolean(hasArchivedNums),
+        archivedAt: archived ? archived.archivedAt : '',
+        startDate: startSnap ? startSnap.date : startStr,
+        endDate: endSnap ? endSnap.date : endStr,
+        startAssets: startAssets, endAssets: endAssets,
+        startInvest: startInvest, endInvest: endInvest,
+        startCash: startCash, endCash: endCash,
+        startTw: startTw, endTw: endTw,
+        startUs: startUs, endUs: endUs,
+        startUk: startUk, endUk: endUk,
+        netPrincipal: netPrincipal, pnlTwd: pnlTwd,
+        totalRoiPct: totalRoiPct, investRoiPct: investRoiPct,
+        realizedPnl: realizedPnl, unrealDelta: unrealDelta,
+        divTwd: divTwd, intTwd: intTwd, feeTwd: feeTwd,
+        buyTwd: buyTwd, sellTwd: sellTwd, depTwd: depTwd, wdTwd: wdTwd, txCount: txCount,
+        divBySym: divBySym,
+        usdStart: usdStart, usdEnd: usdEnd, fxChangePct: fxChangePct, estFxImpactTwd: estFxImpactTwd,
+        maxDdPct: maxDdPct, ddPeakDate: ddPeakDate, ddTroughDate: ddTroughDate,
+        highAssets: highAssets > -Infinity ? highAssets : 0, highDate: highDate,
+        lowAssets: lowAssets < Infinity ? lowAssets : 0, lowDate: lowDate,
+        bench0050Pct: archived && archived.bench0050Pct !== null ? archived.bench0050Pct : null,
+        benchVooPct: archived && archived.benchVooPct !== null ? archived.benchVooPct : null,
+        benchVtPct: archived && archived.benchVtPct !== null && archived.benchVtPct !== undefined ? archived.benchVtPct : null,
+      };
+    }
+
+    function renderReports() {
+      if (!APP_DATA) return;
+      const periods = getAvailableReportPeriods(repType);
+      if (!repPeriod || !periods.some(function (p) { return p.key === repPeriod; })) {
+        repPeriod = periods[0].key;
+      }
+      const pSel = document.getElementById('repPeriodSelect');
+      if (pSel) {
+        pSel.innerHTML = periods.map(function (p) {
+          return '<option value="' + p.key + '">' + p.label + '</option>';
+        }).join('');
+        pSel.value = repPeriod;
+      }
+
+      const range = getReportPeriodRange(repType, repPeriod);
+      const m = computeMemberPeriodMetrics(selectedMember, range.start, range.end, repPeriod, repType === 'M');
+      const canEdit = APP_DATA.user && APP_DATA.user.canEdit;
+
+      document.getElementById('repMainTitle').textContent = memberName(selectedMember) + ' · ' + range.label;
+      document.getElementById('repPeriodDesc').textContent = '統計區間：' + range.start + ' ～ ' + range.end + (m.hasData ? '（快照範圍 ' + m.startDate + ' → ' + m.endDate + '）' : '');
+
+      const badge = document.getElementById('repStatusBadge');
+      if (badge) {
+        if (repType === 'M' && m.isArchived) {
+          badge.textContent = '已封存 · ' + m.archivedAt;
+          badge.style.background = 'rgba(124,154,142,0.20)';
+          badge.style.color = '#9cc2b3';
+        } else {
+          badge.textContent = repType === 'M' ? '即時試算中' : '區間彙總';
+          badge.style.background = 'rgba(255,255,255,0.08)';
+          badge.style.color = 'var(--muted)';
+        }
+      }
+      const btnArch = document.getElementById('btnArchiveMonth');
+      if (btnArch) {
+        btnArch.classList.toggle('hidden', !canEdit || repType !== 'M');
+        btnArch.textContent = m.isArchived ? '重新結算本月' : '結算封存本月';
+      }
+
+      const box = document.getElementById('repContent');
+      if (!m.hasData) {
+        box.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);padding:36px 16px;">此期間尚無每日資產快照資料。</div>';
+        destroyChart('repMonthly');
+        return;
+      }
+
+      const totEnd = m.endAssets || 1;
+      const cashPct = (m.endCash / totEnd) * 100;
+      const invPct = (m.endInvest / totEnd) * 100;
+      const twPct = (m.endTw / totEnd) * 100;
+      const usPct = (m.endUs / totEnd) * 100;
+      const ukPct = (m.endUk / totEnd) * 100;
+
+      // 1 & 2. KPI 4 格（期末總資產、本期純損益、雙軌報酬率、被動收入）
+      const pnlCls = m.pnlTwd >= 0 ? 'up' : 'down';
+      const roiCls = m.totalRoiPct >= 0 ? 'up' : 'down';
+      const invRoiCls = m.investRoiPct >= 0 ? 'up' : 'down';
+      const passiveTotal = m.divTwd + m.intTwd;
+
+      let html =
+        '<div class="rep-kpi-grid">' +
+          '<div class="rep-kpi">' +
+            '<div class="rep-kpi-lbl">期末總資產</div>' +
+            '<div class="rep-kpi-val">' + fmtMoney(m.endAssets) + '</div>' +
+            '<div class="rep-kpi-sub">期初 ' + fmtMoney(m.startAssets) + '<br/>淨投入 ' + fmtMoney(m.netPrincipal, true) + '</div>' +
+          '</div>' +
+          '<div class="rep-kpi">' +
+            '<div class="rep-kpi-lbl">本期純損益（排除本金）</div>' +
+            '<div class="rep-kpi-val ' + pnlCls + '">' + fmtMoney(m.pnlTwd, true) + '</div>' +
+            '<div class="rep-kpi-sub">已實現 ' + fmtMoney(m.realizedPnl, true) + '<br/>未實現變動 ' + fmtMoney(m.unrealDelta, true) + '</div>' +
+          '</div>' +
+          '<div class="rep-kpi">' +
+            '<div class="rep-kpi-lbl">本期報酬率（雙軌）</div>' +
+            '<div class="rep-kpi-val ' + roiCls + '">' + fmtPct(m.totalRoiPct) + '</div>' +
+            '<div class="rep-kpi-sub">總資產報酬率（含現金）<br/>純投資部位：<strong class="' + invRoiCls + '">' + fmtPct(m.investRoiPct) + '</strong></div>' +
+          '</div>' +
+          '<div class="rep-kpi">' +
+            '<div class="rep-kpi-lbl">本期股息與利息</div>' +
+            '<div class="rep-kpi-val" style="color:#e2c08d;">' + fmtMoney(passiveTotal) + '</div>' +
+            '<div class="rep-kpi-sub">股息 ' + fmtMoney(m.divTwd) + '<br/>利息 ' + fmtMoney(m.intTwd) + '</div>' +
+          '</div>' +
+        '</div>';
+
+      // 半年報 / 年報專屬區塊：逐月趨勢圖 + 風險體檢 + 大盤基準對照 + 全期被動收入總結
+      let monthlySeries = [];
+      let bench0050Compound = null, benchVooCompound = null, benchVtCompound = null;
+      if (repType !== 'M') {
+        let winMonths = 0, activeMonths = 0;
+        let b50Acc = 1, b50Cnt = 0, bVooAcc = 1, bVooCnt = 0, bVtAcc = 1, bVtCnt = 0;
+        range.months.forEach(function (ym) {
+          const rM = getReportPeriodRange('M', ym);
+          const mm = computeMemberPeriodMetrics(selectedMember, rM.start, rM.end, ym, true);
+          if (mm.hasData) {
+            activeMonths++;
+            if (mm.pnlTwd > 0) winMonths++;
+            if (mm.bench0050Pct !== null) { b50Acc *= (1 + mm.bench0050Pct / 100); b50Cnt++; }
+            if (mm.benchVooPct !== null) { bVooAcc *= (1 + mm.benchVooPct / 100); bVooCnt++; }
+            if (mm.benchVtPct !== null) { bVtAcc *= (1 + mm.benchVtPct / 100); bVtCnt++; }
+            monthlySeries.push({ ym: ym, m: mm });
+          }
+        });
+        if (b50Cnt > 0) bench0050Compound = (b50Acc - 1) * 100;
+        if (bVooCnt > 0) benchVooCompound = (bVooAcc - 1) * 100;
+        if (bVtCnt > 0) benchVtCompound = (bVtAcc - 1) * 100;
+
+      const avgMonthlyPassive = activeMonths > 0 ? passiveTotal / activeMonths : 0;
+        const estYieldPct = m.endAssets > 0 ? ((passiveTotal * (12 / Math.max(1, activeMonths))) / m.endAssets) * 100 : 0;
+        const spanDays = (m.startDate && m.endDate)
+          ? Math.max(0, Math.round((new Date(m.endDate + 'T00:00:00') - new Date(m.startDate + 'T00:00:00')) / 86400000))
+          : 0;
+        const calcAnn = function (pct) {
+          if (pct === null || pct === undefined || spanDays < 30 || pct <= -100) return null;
+          return (Math.pow(1 + pct / 100, 365 / spanDays) - 1) * 100;
+        };
+        const fmtWithAnn = function (pct) {
+          if (pct === null || pct === undefined) return '<span style="color:var(--muted);">各月封存後自動帶入</span>';
+          const cls = pct >= 0 ? 'up' : 'down';
+          const ann = calcAnn(pct);
+          const annStr = ann !== null
+            ? ' <span style="font-size:11px;color:var(--muted);">(年化 ' + fmtPct(ann) + ')</span>'
+            : ' <span style="font-size:11px;color:var(--muted);">(未滿30天不年化)</span>';
+          return '<strong class="' + cls + '">' + fmtPct(pct) + '</strong>' + annStr;
+        };
+
+        // 1. 逐月趨勢圖 + 明細表
+        html +=
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div class="card-head"><h2 class="card-title">逐月純損益與總資產趨勢</h2><span style="font-size:12px;color:var(--muted);">獲利月數 ' + winMonths + ' / ' + activeMonths + ' 個月</span></div>' +
+            '<div class="chart-box-sm" style="margin-bottom:12px;"><canvas id="chartRepMonthly"></canvas></div>' +
+            '<div class="table-wrap"><table><thead><tr><th>月份</th><th class="num">月底總資產</th><th class="num">單月純損益</th><th class="num">總資產報酬</th><th class="num">純投資報酬</th><th class="num">股息＋利息</th></tr></thead><tbody>' +
+            monthlySeries.map(function (it) {
+              const x = it.m;
+              const pc = x.pnlTwd >= 0 ? 'up' : 'down';
+              const ic = x.investRoiPct >= 0 ? 'up' : 'down';
+              return '<tr><td><strong>' + it.ym + '</strong></td><td class="num">' + fmtMoney(x.endAssets) + '</td><td class="num ' + pc + '">' + fmtMoney(x.pnlTwd, true) + '</td><td class="num ' + pc + '">' + fmtPct(x.totalRoiPct) + '</td><td class="num ' + ic + '">' + fmtPct(x.investRoiPct) + '</td><td class="num" style="color:#e2c08d;">' + fmtMoney(x.divTwd + x.intTwd) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div>' +
+          '</div>';
+
+        // 2 & 3 & 6. 風險波動體檢 + 大盤基準對照（含年化報酬）+ 全期被動收入總結
+        html +=
+          '<div class="grid-2">' +
+            '<div class="card">' +
+              '<div class="card-head"><h2 class="card-title">風險波動與大盤基準對照</h2><span style="font-size:11px;color:var(--muted);">統計 ' + spanDays + ' 天</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">期間最大回撤 (Max Drawdown)</span><span class="rep-kv-val down">' + m.maxDdPct.toFixed(2) + '%' + (m.ddPeakDate ? ' <span style="font-size:11px;color:var(--muted);">(' + m.ddPeakDate.slice(5) + '→' + m.ddTroughDate.slice(5) + ')</span>' : '') + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">期間最高總資產</span><span class="rep-kv-val">' + fmtMoney(m.highAssets) + ' <span style="font-size:11px;color:var(--muted);">(' + m.highDate.slice(5) + ')</span></span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">期間最低總資產</span><span class="rep-kv-val">' + fmtMoney(m.lowAssets) + ' <span style="font-size:11px;color:var(--muted);">(' + m.lowDate.slice(5) + ')</span></span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">我的總資產（含現金）</span><span class="rep-kv-val">' + fmtWithAnn(m.totalRoiPct) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">我的純投資部位</span><span class="rep-kv-val">' + fmtWithAnn(m.investRoiPct) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">同期 0050（台灣50）</span><span class="rep-kv-val">' + fmtWithAnn(bench0050Compound) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">同期 VOO（S&P 500）</span><span class="rep-kv-val">' + fmtWithAnn(benchVooCompound) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">同期 VT（全球股市）</span><span class="rep-kv-val">' + fmtWithAnn(benchVtCompound) + '</span></div>' +
+            '</div>' +
+            '<div class="card">' +
+              '<div class="card-head"><h2 class="card-title">全期被動收入總結</h2></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">累計股息 ＋ 利息總額</span><span class="rep-kv-val" style="color:#e2c08d;">' + fmtMoney(passiveTotal) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">平均每月被動現金流</span><span class="rep-kv-val">' + fmtMoney(avgMonthlyPassive) + ' / 月</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">估算年化殖利率（對總資產）</span><span class="rep-kv-val">' + estYieldPct.toFixed(2) + '%</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">股票配息合計</span><span class="rep-kv-val">' + fmtMoney(m.divTwd) + '</span></div>' +
+              '<div class="rep-kv-row"><span class="rep-kv-lbl">定存／活存利息合計</span><span class="rep-kv-val">' + fmtMoney(m.intTwd) + '</span></div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      // 3 & 4 & 7. 資產配置與目標偏離 + 交易現金流與匯率影響
+      const startTot = m.startAssets || 1;
+      const startCashPct = (m.startCash / startTot) * 100;
+      const startTwPct = (m.startTw / startTot) * 100;
+      const startUsPct = (m.startUs / startTot) * 100;
+      const startUkPct = (m.startUk / startTot) * 100;
+
+      let driftHintHtml = '';
+      if (selectedMember !== 'ALL') {
+        const tm = getMemberTargetModel(selectedMember, '');
+        if (tm && tm.hasTargets) {
+          const thr = tm.threshold || 5;
+          const diffCash = cashPct - (tm.l1.CASH || 0);
+          const status = Math.abs(diffCash) > thr ? '<span class="up">偏離超標（現金 ' + (diffCash > 0 ? '+' : '') + diffCash.toFixed(1) + '%）</span>' : '<span style="color:#9cc2b3;">符合目標配置</span>';
+          driftHintHtml = '<div class="rep-kv-row"><span class="rep-kv-lbl">再平衡目標健檢（門檻 ±' + thr + '%）</span><span class="rep-kv-val">' + status + '</span></div>';
+        }
+      }
+
+      const fxCls = m.estFxImpactTwd >= 0 ? 'up' : 'down';
+      const benchInlineHtml = repType === 'M'
+        ? '<div class="rep-kv-row"><span class="rep-kv-lbl">同期大盤（0050 / VOO / VT）</span><span class="rep-kv-val">' +
+          (m.bench0050Pct !== null ? ('0050 ' + fmtPct(m.bench0050Pct) + ' · VOO ' + (m.benchVooPct !== null ? fmtPct(m.benchVooPct) : '--') + ' · VT ' + (m.benchVtPct !== null ? fmtPct(m.benchVtPct) : '--')) : '<span style="color:var(--muted);">按「結算封存本月」自動抓取</span>') +
+          '</span></div>'
+        : '';
+
+      html +=
+        '<div class="grid-2">' +
+          '<div class="card">' +
+            '<div class="card-head"><h2 class="card-title">資產配置演變' + (repType === 'M' ? '（月初 → 月底）' : '（期初 → 期末）') + '</h2></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">現金（台幣＋外幣）</span><span class="rep-kv-val">' + startCashPct.toFixed(1) + '% → <strong>' + cashPct.toFixed(1) + '%</strong> (' + fmtMoney(m.endCash) + ')</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">台股 (TW)</span><span class="rep-kv-val">' + startTwPct.toFixed(1) + '% → <strong>' + twPct.toFixed(1) + '%</strong> (' + fmtMoney(m.endTw) + ')</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">美股 (US)</span><span class="rep-kv-val">' + startUsPct.toFixed(1) + '% → <strong>' + usPct.toFixed(1) + '%</strong> (' + fmtMoney(m.endUs) + ')</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">英股 (UK)</span><span class="rep-kv-val">' + startUkPct.toFixed(1) + '% → <strong>' + ukPct.toFixed(1) + '%</strong> (' + fmtMoney(m.endUk) + ')</span></div>' +
+            driftHintHtml +
+          '</div>' +
+          '<div class="card">' +
+            '<div class="card-head"><h2 class="card-title">交易資金流與匯率影響</h2></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">本期交易筆數 / 手續費</span><span class="rep-kv-val">' + m.txCount + ' 筆 / ' + fmtMoney(m.feeTwd) + '</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">股票買進 / 賣出總額</span><span class="rep-kv-val">買 ' + fmtMoney(m.buyTwd) + ' · 賣 ' + fmtMoney(m.sellTwd) + '</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">現金淨入金（存入 − 提領）</span><span class="rep-kv-val">' + fmtMoney(m.depTwd - m.wdTwd, true) + '</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">USD/TWD 匯率變化</span><span class="rep-kv-val">' + m.usdStart.toFixed(2) + ' → ' + m.usdEnd.toFixed(2) + ' (' + fmtPct(m.fxChangePct) + ')</span></div>' +
+            '<div class="rep-kv-row"><span class="rep-kv-lbl">外幣資產匯兌影響估算</span><span class="rep-kv-val ' + fxCls + '">' + fmtMoney(m.estFxImpactTwd, true) + '</span></div>' +
+            benchInlineHtml +
+          '</div>' +
+        '</div>';
+
+      // 5. 成員貢獻對照表（僅全家視角顯示）
+      if (selectedMember === 'ALL') {
+        const memRows = (APP_DATA.members || []).map(function (mem) {
+          const mm = computeMemberPeriodMetrics(mem.id, range.start, range.end, repPeriod, repType === 'M');
+          const sharePct = m.endAssets > 0 ? (mm.endAssets / m.endAssets) * 100 : 0;
+          const pc = mm.pnlTwd >= 0 ? 'up' : 'down';
+          return '<tr>' +
+            '<td><span class="dot" style="background:' + mem.color + ';margin-right:6px;"></span><strong>' + mem.name + '</strong></td>' +
+            '<td class="num">' + fmtMoney(mm.endAssets) + '</td>' +
+            '<td class="num">' + sharePct.toFixed(1) + '%</td>' +
+            '<td class="num ' + pc + '">' + fmtMoney(mm.pnlTwd, true) + '</td>' +
+            '<td class="num ' + pc + '">' + fmtPct(mm.totalRoiPct) + '</td>' +
+            '<td class="num" style="color:#e2c08d;">' + fmtMoney(mm.divTwd + mm.intTwd) + '</td>' +
+          '</tr>';
+        }).join('');
+        html +=
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div class="card-head"><h2 class="card-title">家庭成員資產與損益對照</h2></div>' +
+            '<div class="table-wrap"><table><thead><tr><th>成員</th><th class="num">期末總資產</th><th class="num">家庭占比</th><th class="num">本期純損益</th><th class="num">總資產報酬</th><th class="num">領息</th></tr></thead><tbody>' +
+            memRows + '</tbody></table></div>' +
+          '</div>';
+      }
+
+      // 6. 持股表現排行（最佳 Top 3 / 最弱 Top 3）
+      const rawHoldings = APP_DATA.holdingsByMember[selectedMember] || [];
+      const mergedH = {};
+      rawHoldings.forEach(function (h) {
+        if (!mergedH[h.symbol]) mergedH[h.symbol] = { symbol: h.symbol, name: h.name, mvTwd: 0, costTwd: 0, unrealTwd: 0 };
+        mergedH[h.symbol].mvTwd += h.marketValueTwd;
+        mergedH[h.symbol].costTwd += h.costTwd;
+        mergedH[h.symbol].unrealTwd += h.unrealizedPnlTwd;
+      });
+      const hList = Object.keys(mergedH).map(function (k) {
+        const x = mergedH[k];
+        x.pct = x.costTwd > 0 ? (x.unrealTwd / x.costTwd) * 100 : 0;
+        return x;
+      });
+      if (hList.length) {
+        const best3 = hList.slice().sort(function (a, b) { return b.unrealTwd - a.unrealTwd; }).slice(0, 3);
+        const worst3 = hList.slice().sort(function (a, b) { return a.unrealTwd - b.unrealTwd; }).slice(0, 3);
+        const renderRank = function (arr) {
+          return arr.map(function (x) {
+            const c = x.unrealTwd >= 0 ? 'up' : 'down';
+            return '<div class="rep-kv-row"><span class="rep-kv-lbl"><strong style="color:var(--text);">' + x.symbol + '</strong> ' + x.name + '</span><span class="rep-kv-val ' + c + '">' + fmtMoney(x.unrealTwd, true) + ' (' + fmtPct(x.pct) + ')</span></div>';
+          }).join('');
+        };
+        html +=
+          '<div class="grid-2">' +
+            '<div class="card"><div class="card-head"><h2 class="card-title">目前持股獲利前 3 名（未實現）</h2></div>' + renderRank(best3) + '</div>' +
+            '<div class="card"><div class="card-head"><h2 class="card-title">目前持股待觀察前 3 名（未實現）</h2></div>' + renderRank(worst3) + '</div>' +
+          '</div>';
+      }
+
+      // 覆盤筆記與下期計畫
+      const savedRow = findArchivedReport(repPeriod, selectedMember);
+      const savedNote = savedRow ? (savedRow.notes || '') : '';
+      html +=
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<h2 class="card-title">本期覆盤筆記與下期計畫</h2>' +
+            (canEdit ? '<button type="button" class="btn btn-primary btn-sm" onclick="saveCurrentReportNote()">儲存筆記</button>' : '') +
+          '</div>' +
+          '<textarea id="repNoteInput" class="rep-note-box" placeholder="記錄本期的投資操作心得、配置調整原因或下期預計投入計畫..."' + (canEdit ? '' : ' readonly') + '>' + savedNote.replace(/</g, '&lt;') + '</textarea>' +
+        '</div>';
+
+      box.innerHTML = html;
+
+      // 繪製半年報／年報的逐月純損益長條圖
+      destroyChart('repMonthly');
+      if (repType !== 'M' && monthlySeries.length) {
+        const cv = document.getElementById('chartRepMonthly');
+        if (cv) {
+          const ctx = cv.getContext('2d');
+          charts.repMonthly = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: monthlySeries.map(function (it) { return it.ym; }),
+              datasets: [{
+                label: '單月純損益',
+                data: monthlySeries.map(function (it) { return Number(conv(it.m.pnlTwd).toFixed(0)); }),
+                backgroundColor: monthlySeries.map(function (it) { return it.m.pnlTwd >= 0 ? 'rgba(217, 123, 130, 0.75)' : 'rgba(111, 150, 135, 0.75)'; }),
+                borderRadius: 6,
+                maxBarThickness: 38,
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: 'rgba(255,255,255,0.55)', font: { size: 11 } } },
+                y: {
+                  grid: { color: 'rgba(255,255,255,0.06)' }, border: { display: false },
+                  ticks: {
+                    color: 'rgba(255,255,255,0.55)', font: { size: 11 },
+                    callback: function (v) {
+                      const a = Math.abs(v), sg = v < 0 ? '-' : '';
+                      if (displayCurrency === 'TWD') {
+                        if (a >= 100000000) return sg + (a / 100000000).toFixed(1).replace(/\.0$/, '') + '億';
+                        if (a >= 10000) return sg + (a / 10000).toFixed(0) + '萬';
+                        return v;
+                      }
+                      if (a >= 1000) return sg + (a / 1000).toFixed(0) + 'k';
+                      return v;
+                    }
+                  }
+                }
+              }
+            }
+          });
+        }
+      }
+    }
+
+    function triggerArchiveCurrentMonth() {
+      if (repType !== 'M' || !repPeriod) return;
+      if (!confirm('確定要結算並封存 ' + repPeriod + ' 月報嗎？（將同步抓取該月 0050／VOO 漲跌幅並寫入 Monthly_Reports 分頁）')) return;
+      showLoading('正在結算封存 ' + repPeriod + ' 月報...');
+      google.script.run
+        .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
+        .withFailureHandler(function (err) { hideLoading(); alert('結算失敗：' + err.message); })
+        .archiveMonthlyReport(repPeriod);
+    }
+
+    function saveCurrentReportNote() {
+      const el = document.getElementById('repNoteInput');
+      if (!el || !repPeriod) return;
+      showLoading('儲存覆盤筆記中...');
+      google.script.run
+        .withSuccessHandler(function (data) { APP_DATA = data; renderAll(); hideLoading(); })
+        .withFailureHandler(function (err) { hideLoading(); alert('儲存失敗：' + err.message); })
+        .saveReportNote({ period: repPeriod, memberId: selectedMember, notes: el.value.trim() });
     }
 
     // ---- Modal Helpers ----
